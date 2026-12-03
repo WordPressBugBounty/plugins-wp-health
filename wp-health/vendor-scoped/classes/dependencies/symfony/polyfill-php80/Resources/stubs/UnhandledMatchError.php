@@ -10,7 +10,7 @@
  */
 
 if (\PHP_VERSION_ID < 80000) {
-    class WPUmbrellaVendor_WPUmbrellaVendor_WPUmbrellaVendor_UnhandledMatchError extends Error
+    class WPUmbrellaVendor_UnhandledMatchError extends Error
     {
     }
 }

@@ -92,7 +92,7 @@ if (!class_exists('UmbrellaSiteChecksumDirectoryGenerator', false)):
             if ($base !== '' && strpos($path, $base) === 0) {
                 $path = substr($path, strlen($base));
             } else {
-                $path = str_replace($this->context->getBaseDirectory(), '', $path);
+                $path = UmbrellaRelativePath::from($path, $this->context->getBaseDirectory());
             }
 
             if ($path === '') {

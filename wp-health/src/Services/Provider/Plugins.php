@@ -8,8 +8,6 @@ class Plugins
 {
     const NAME_SERVICE = 'PluginsProvider';
 
-    const CHANGELOG_MAX_LENGTH = 30000;
-
     protected function checkSecupressUpdates($transient)
     {
         if (defined('SECUPRESS_WEB_MAIN') && defined('SECUPRESS_FILE') && defined('SECUPRESS_PRO_VERSION')) {
@@ -91,29 +89,7 @@ class Plugins
         $current = $this->checkReallySimpleSSLProUpdates($current);
 
         if (!empty($current->response)) {
-            $pluginsByKey = array_column($data, 'key');
-
-            foreach ($current->response as $pluginPath => $value) {
-                if ($pluginPath === 'secupress-pro/secupress-pro.php') {
-                    $current = $this->checkSecupressUpdates($current);
-                }
-
-                $pluginData = get_plugin_data(WP_PLUGIN_DIR . '/' . $pluginPath, false, false);
-                if (strlen($pluginData['Name']) > 0 && strlen($pluginData['Version']) > 0) {
-                    $index = array_search($pluginPath, $pluginsByKey);
-
-                    if ($index !== false
-                        && isset($current->response[$pluginPath])
-                        && $this->isUsableUpdateEntry($current->response[$pluginPath])
-                    ) {
-                        $current->response[$pluginPath]->name = $pluginData['Name'];
-                        $current->response[$pluginPath]->old_version = $pluginData['Version'];
-                        $current->response[$pluginPath]->file = $pluginPath;
-
-                        $data[$index]['update'] = $current->response[$pluginPath];
-                    }
-                }
-            }
+            $data = $this->attachTransientUpdates($data, $current);
         } else {
             $needUpdates = get_plugin_updates();
 
@@ -136,6 +112,42 @@ class Plugins
         }
 
         return $plugins;
+    }
+
+    /**
+     * @param array $data
+     * @param object $current
+     * @return array
+     */
+    protected function attachTransientUpdates($data, $current)
+    {
+        $pluginsByKey = array_column($data, 'key');
+
+        foreach ($current->response as $pluginPath => $value) {
+            if ($pluginPath === 'secupress-pro/secupress-pro.php') {
+                $current = $this->checkSecupressUpdates($current);
+            }
+
+            $index = array_search($pluginPath, $pluginsByKey, true);
+            if ($index === false) {
+                continue;
+            }
+
+            $pluginData = get_plugin_data(WP_PLUGIN_DIR . '/' . $pluginPath, false, false);
+            if (strlen($pluginData['Name']) > 0
+                && strlen($pluginData['Version']) > 0
+                && isset($current->response[$pluginPath])
+                && $this->isUsableUpdateEntry($current->response[$pluginPath])
+            ) {
+                $current->response[$pluginPath]->name = $pluginData['Name'];
+                $current->response[$pluginPath]->old_version = $pluginData['Version'];
+                $current->response[$pluginPath]->file = $pluginPath;
+
+                $data[$index]['update'] = $current->response[$pluginPath];
+            }
+        }
+
+        return $data;
     }
 
     /**
@@ -537,89 +549,21 @@ class Plugins
     }
 
     /**
-     * plugins_api() is filtered by every third-party updater on the site, so
-     * "sections" comes back as an array, as an object, or not at all. Reading
-     * it with an array offset fatals in PHP 8 when an updater hands us an
-     * object, and isset() does not protect against that.
-     *
      * @param mixed $informations
      * @return string|null
      */
     protected function getChangelogFromInformation($informations)
     {
-        if (!is_object($informations) || !isset($informations->sections)) {
-            return null;
-        }
-
-        $sections = $informations->sections;
-
-        if (is_object($sections)) {
-            $sections = get_object_vars($sections);
-        }
-
-        if (!is_array($sections)) {
-            return null;
-        }
-
-        if (empty($sections['changelog']) || !is_string($sections['changelog'])) {
-            return null;
-        }
-
-        return $sections['changelog'];
+        return (new Changelog())->fromInformation($informations);
     }
 
     /**
-     * Keep the most recent releases and drop the tail of the history, cutting
-     * on a version heading so the markup stays whole. A reader comparing what
-     * they run against what they would install never needs the rest.
-     *
      * @param string $changelog
      * @return array{changelog: string, truncated: bool}
      */
     protected function truncateChangelog($changelog)
     {
-        if (!is_string($changelog) || strlen($changelog) <= self::CHANGELOG_MAX_LENGTH) {
-            return [
-                'changelog' => is_string($changelog) ? $changelog : '',
-                'truncated' => false,
-            ];
-        }
-
-        $blocks = preg_split('/(?=<h[1-4][\s>])/i', $changelog);
-
-        if (is_array($blocks) && count($blocks) > 1) {
-            $kept = '';
-
-            foreach ($blocks as $block) {
-                if ($kept !== '' && strlen($kept) + strlen($block) > self::CHANGELOG_MAX_LENGTH) {
-                    break;
-                }
-
-                $kept .= $block;
-            }
-
-            if ($kept !== '' && strlen($kept) < strlen($changelog)) {
-                return [
-                    'changelog' => $kept,
-                    'truncated' => true,
-                ];
-            }
-        }
-
-        // No version heading to cut on, or a first release longer than the cap.
-        // Fall back to a hard cut moved back to the last tag boundary, so the
-        // markup is never split in the middle of a tag.
-        $cut = substr($changelog, 0, self::CHANGELOG_MAX_LENGTH);
-        $lastTag = strrpos($cut, '<');
-
-        if ($lastTag !== false && $lastTag > 0) {
-            $cut = substr($cut, 0, $lastTag);
-        }
-
-        return [
-            'changelog' => $cut,
-            'truncated' => true,
-        ];
+        return (new Changelog())->truncate($changelog);
     }
 
     /**

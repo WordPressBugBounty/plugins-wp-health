@@ -149,11 +149,13 @@ class UpgradeProcessComplete implements ExecuteHooks
 
                 break;
             case 'plugin':
-                if (!isset($options['plugins'])) {
+                $plugins = $this->getUpdatedItems($options, 'plugin');
+
+                if (empty($plugins)) {
                     return $upgraderObject;
                 }
 
-                $data = wp_umbrella_get_service('TrackUpgradeProcess')->getDataAfterPluginUpdate($options['plugins']);
+                $data = wp_umbrella_get_service('TrackUpgradeProcess')->getDataAfterPluginUpdate($plugins);
 
                 if (empty($data)) {
                     return $upgraderObject;
@@ -182,11 +184,13 @@ class UpgradeProcessComplete implements ExecuteHooks
                 ];
                 break;
             case 'theme':
-                if (!isset($options['themes'])) {
+                $themes = $this->getUpdatedItems($options, 'theme');
+
+                if (empty($themes)) {
                     return $upgraderObject;
                 }
 
-                $data = wp_umbrella_get_service('TrackUpgradeProcess')->getDataAfterThemeUpdate($options['themes']);
+                $data = wp_umbrella_get_service('TrackUpgradeProcess')->getDataAfterThemeUpdate($themes);
 
                 if (empty($data)) {
                     return $upgraderObject;
@@ -230,5 +234,26 @@ class UpgradeProcessComplete implements ExecuteHooks
         }
 
         return $upgraderObject;
+    }
+
+    /**
+     * @param array  $options
+     * @param string $type
+     *
+     * @return array
+     */
+    protected function getUpdatedItems($options, $type)
+    {
+        $bulkKey = $type . 's';
+
+        if (isset($options[$bulkKey]) && is_array($options[$bulkKey])) {
+            return $options[$bulkKey];
+        }
+
+        if (isset($options[$type]) && is_string($options[$type]) && $options[$type] !== '') {
+            return [$options[$type]];
+        }
+
+        return [];
     }
 }

@@ -186,12 +186,15 @@ class Themes
         return null;
     }
 
-    public function getThemes()
+    /**
+     * Runs the YOOtheme and Divi update checks, which write their entries in
+     * the update_themes transient. Returns what the Divi check last saw, or
+     * null when Divi is not there.
+     *
+     * @return object|null
+     */
+    protected function runPremiumThemeChecks()
     {
-        require_once ABSPATH . '/wp-admin/includes/theme.php';
-
-        $this->setThemeDirectories();
-
         // Check for YOOtheme themes
         if (class_exists('\YOOtheme\Theme\Wordpress\ThemeLoader', false) || is_dir(get_theme_root() . '/yootheme')) {
             $this->checkYootheme(get_site_transient('update_themes'), [
@@ -204,8 +207,36 @@ class Themes
 
         // Check for Elegant Themes
         if (defined('ET_CORE_URL') && defined('ET_CORE_VERSION')) {
-            $lastChecked = $this->checkDiviTheme();
+            return $this->checkDiviTheme();
         }
+
+        return null;
+    }
+
+    /**
+     * @return object
+     */
+    protected function getUpdateTransient()
+    {
+        if (function_exists('get_site_transient') && $transient = get_site_transient('update_themes')) {
+            $current = $transient;
+        } elseif ($transient = get_transient('update_themes')) {
+            $current = $transient;
+        } else {
+            $current = get_option('update_themes');
+        }
+
+        // Enrich with premium theme updates (Divi, etc.)
+        return (new PremiumUpdateDetector())->enrich($current, 'themes');
+    }
+
+    public function getThemes()
+    {
+        require_once ABSPATH . '/wp-admin/includes/theme.php';
+
+        $this->setThemeDirectories();
+
+        $lastChecked = $this->runPremiumThemeChecks();
 
         $themes = wp_get_themes();
 
@@ -224,16 +255,7 @@ class Themes
         $active = get_option('current_theme');
         $stylesheet = get_stylesheet();
 
-        if (function_exists('get_site_transient') && $transient = get_site_transient('update_themes')) {
-            $current = $transient;
-        } elseif ($transient = get_transient('update_themes')) {
-            $current = $transient;
-        } else {
-            $current = get_option('update_themes');
-        }
-
-        // Enrich with premium theme updates (Divi, etc.)
-        $current = (new PremiumUpdateDetector())->enrich($current, 'themes');
+        $current = $this->getUpdateTransient();
 
         $siteTransient = get_site_transient('update_themes');
 
@@ -261,6 +283,129 @@ class Themes
         }
 
         return array_values($themes);
+    }
+
+    /**
+     * @param string $stylesheet
+     * @return array|null
+     */
+    public function getTheme($stylesheet)
+    {
+        if (!is_string($stylesheet) || $stylesheet === '') {
+            return null;
+        }
+
+        require_once ABSPATH . '/wp-admin/includes/theme.php';
+
+        $this->setThemeDirectories();
+
+        $installed = wp_get_themes(['errors' => null]);
+
+        if (!isset($installed[$stylesheet]) || !$installed[$stylesheet]->exists()) {
+            return null;
+        }
+
+        $theme = $installed[$stylesheet];
+
+        $lastChecked = $this->runPremiumThemeChecks();
+
+        $update = $this->findUpdateEntry($this->getUpdateTransient(), $stylesheet);
+        if ($update === null) {
+            $update = $this->findUpdateEntry($lastChecked, $stylesheet);
+        }
+
+        $version = $theme->get('Version');
+        $newVersion = $update !== null && isset($update['new_version']) ? $update['new_version'] : null;
+
+        $reader = new Changelog();
+        $changelog = $reader->fromInformation($this->getThemeInformation($stylesheet));
+        $truncated = $changelog !== null ? $reader->truncate($changelog) : null;
+
+        return [
+            'stylesheet' => $theme->get_stylesheet(),
+            'name' => $theme->get('Name'),
+            'version' => $version,
+            'latest_version' => $this->isNewerVersion($newVersion, $version) ? $newVersion : null,
+            'changelog' => $truncated !== null ? $truncated['changelog'] : null,
+            'changelog_truncated' => $truncated !== null ? $truncated['truncated'] : false,
+            'url' => $update !== null && isset($update['url']) && is_string($update['url']) && $update['url'] !== '' ? $update['url'] : null,
+        ];
+    }
+
+    /**
+     * Updaters store their entry in the update_themes transient as an array
+     * or as an object.
+     *
+     * @param mixed $transient
+     * @param string $stylesheet
+     * @return array|null
+     */
+    protected function findUpdateEntry($transient, $stylesheet)
+    {
+        if (!is_object($transient) || !isset($transient->response) || !is_array($transient->response)) {
+            return null;
+        }
+
+        if (!isset($transient->response[$stylesheet])) {
+            return null;
+        }
+
+        $entry = $transient->response[$stylesheet];
+
+        if (is_object($entry) && !$entry instanceof \__PHP_Incomplete_Class) {
+            $entry = get_object_vars($entry);
+        }
+
+        return is_array($entry) ? $entry : null;
+    }
+
+    /**
+     * themes_api() is filtered by the updaters of premium themes, which hand
+     * back their changelog in "sections". wordpress.org itself sends none.
+     *
+     * @param string $stylesheet
+     * @return mixed
+     */
+    public function getThemeInformation($stylesheet)
+    {
+        if (!function_exists('themes_api')) {
+            require_once \ABSPATH . 'wp-admin/includes/theme.php';
+        }
+
+        $api = \themes_api('theme_information', [
+            'slug' => $stylesheet,
+            'fields' => [
+                'sections' => true,
+            ],
+        ]);
+
+        if (!is_wp_error($api) && (new Changelog())->fromInformation($api) !== null) {
+            return $api;
+        }
+
+        return apply_filters('wp_umbrella_theme_information', null, $stylesheet);
+    }
+
+    /**
+     * @param mixed $newVersion
+     * @param mixed $installedVersion
+     * @return bool
+     */
+    protected function isNewerVersion($newVersion, $installedVersion)
+    {
+        if (is_int($newVersion) || is_float($newVersion)) {
+            $newVersion = (string) $newVersion;
+        }
+
+        if (!is_string($newVersion) || trim($newVersion) === '') {
+            return false;
+        }
+
+        if (!is_string($installedVersion) || trim($installedVersion) === '') {
+            return true;
+        }
+
+        return version_compare(trim($newVersion), trim($installedVersion), '>');
     }
 
     public function getCurrentTheme()

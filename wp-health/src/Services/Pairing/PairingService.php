@@ -1,8 +1,6 @@
 <?php
 namespace WPUmbrella\Services\Pairing;
 
-use WPUmbrella\Services\Tls\CertificateFallback;
-
 if (!defined('ABSPATH')) {
     exit;
 }
@@ -12,6 +10,12 @@ class PairingService
     const MIN_PAIRING_VERSION = '2.24.0';
 
     const REQUEST_TIMEOUT = 30;
+
+    const PAIR_NONCE_OPTION = 'wp_umbrella_pair_nonce';
+
+    const PAIR_NONCE_PREFIX = 'wpu_pn_';
+
+    const PAIR_NONCE_TTL = 120;
 
     public function shouldStartPairing()
     {
@@ -50,6 +54,7 @@ class PairingService
         $apiKey = $optionService->getApiKeyWithoutCache();
 
         $pairResponse = $this->callPair($apiKey);
+        $this->clearPairNonce();
 
         if (!is_array($pairResponse)) {
             return false;
@@ -167,9 +172,9 @@ class PairingService
             'body' => wp_json_encode(array_merge([
                 'site_url' => site_url(),
                 'plugin_version' => defined('WP_UMBRELLA_VERSION') ? WP_UMBRELLA_VERSION : '',
+                'pair_nonce' => $this->issuePairNonce(),
             ], wp_umbrella_get_service('NetworkIdentity')->getData())),
             'sslverify' => wp_umbrella_should_verify_ssl(),
-            CertificateFallback::CONNECTION_ARG => true,
             'timeout' => self::REQUEST_TIMEOUT,
         ]);
 
@@ -190,6 +195,50 @@ class PairingService
         return $decoded;
     }
 
+    /**
+     * @return string
+     */
+    public function issuePairNonce()
+    {
+        $nonce = self::PAIR_NONCE_PREFIX . rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '=');
+
+        update_option(self::PAIR_NONCE_OPTION, [
+            'hash' => hash('sha256', $nonce),
+            'expiresAt' => time() + self::PAIR_NONCE_TTL,
+        ], false);
+
+        return $nonce;
+    }
+
+    /**
+     * @param string $nonce
+     *
+     * @return bool
+     */
+    public function isPendingPairNonce($nonce)
+    {
+        if (!is_string($nonce) || strpos($nonce, self::PAIR_NONCE_PREFIX) !== 0) {
+            return false;
+        }
+
+        $pending = get_option(self::PAIR_NONCE_OPTION);
+
+        if (!is_array($pending) || !isset($pending['hash'], $pending['expiresAt']) || !is_string($pending['hash'])) {
+            return false;
+        }
+
+        if ((int) $pending['expiresAt'] < time()) {
+            return false;
+        }
+
+        return hash_equals($pending['hash'], hash('sha256', $nonce));
+    }
+
+    public function clearPairNonce()
+    {
+        delete_option(self::PAIR_NONCE_OPTION);
+    }
+
     protected function callAck($requestToken, $projectId)
     {
         $url = WP_UMBRELLA_NEW_API_URL . '/v1/projects/pair/ack';
@@ -207,7 +256,6 @@ class PairingService
                 'plugin_version' => defined('WP_UMBRELLA_VERSION') ? WP_UMBRELLA_VERSION : '',
             ]),
             'sslverify' => wp_umbrella_should_verify_ssl(),
-            CertificateFallback::CONNECTION_ARG => true,
             'timeout' => self::REQUEST_TIMEOUT,
         ]);
 

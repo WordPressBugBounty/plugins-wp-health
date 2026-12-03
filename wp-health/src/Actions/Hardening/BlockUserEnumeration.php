@@ -88,7 +88,7 @@ class BlockUserEnumeration implements ExecuteHooks
             return false;
         }
 
-        return !empty($wp->query_vars['author_name']);
+        return !empty($wp->query_vars['author_name']) || !empty($wp->query_vars['author']);
     }
 
     /**

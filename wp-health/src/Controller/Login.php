@@ -34,12 +34,16 @@ class Login extends AbstractController
         }
 
         if (!wp_umbrella_get_service('WordPressContext')->canOneClickLoginAs((int) $user->ID)) {
-            return $this->returnResponse([
-                'code' => 'not_authorized'
-            ], 401);
+            wp_die(
+                esc_html__('1-Click Login needs a user with the Administrator role on this site. On a multisite, Network Super Admins are not accepted on subsites: add your user as Administrator of this site, then try again.', 'wp-health'),
+                esc_html__('1-Click Login unavailable', 'wp-health'),
+                ['response' => 403, 'back_link' => true]
+            );
         }
 
         $this->recordTwoFactorBypass($user);
+
+        wp_umbrella_get_service('RequestSettings')->preventWPEngine();
 
         wp_set_current_user((int) $user->ID, $user->user_login);
         wp_set_auth_cookie((int) $user->ID);

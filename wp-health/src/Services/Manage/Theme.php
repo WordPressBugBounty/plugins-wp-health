@@ -739,7 +739,8 @@ class Theme
 
     public function delete($theme)
     {
-        if (!wp_get_theme($theme)->exists()) {
+        $path = wp_normalize_path((string) $theme);
+        if (validate_file($path) !== 0 || array_intersect(explode('/', $path), ['', '.', '..']) || !wp_get_theme($theme)->exists()) {
             return [
                 'status' => 'error',
                 'code' => 'theme_not_installed',

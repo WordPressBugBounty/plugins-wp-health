@@ -2,6 +2,7 @@
 namespace WPUmbrella\Actions\Tls;
 
 use WPUmbrella\Core\Hooks\ExecuteHooks;
+use WPUmbrella\Services\Api\ApiEndpoints;
 use WPUmbrella\Services\Tls\CertificateFallback;
 
 class ApiCertificateRetry implements ExecuteHooks
@@ -12,12 +13,41 @@ class ApiCertificateRetry implements ExecuteHooks
 
     const RUNG_BUNDLE = 'bundle';
 
-    const RUNG_UNVERIFIED = 'unverified';
+    const PRE_REQUEST_ERRORS = [
+        'could not resolve host',
+        'name or service not known',
+        'resolving timed out',
+        'failed to connect',
+        "couldn't connect",
+        'connection refused',
+        'no route to host',
+        'network is unreachable',
+        'connection timed out after',
+        'connection timeout after',
+        'ssl connection timeout',
+        'ssl connect error',
+        'ssl_connect',
+        'temporary failure in name resolution',
+        'getaddrinfo',
+        'wrong version number',
+        'unsupported protocol',
+        'handshake',
+    ];
 
     /**
      * @var string|null
      */
     protected static $lastRung = null;
+
+    /**
+     * @var string|null
+     */
+    protected static $lastEndpoint = null;
+
+    /**
+     * @var boolean
+     */
+    protected static $certificateRefused = false;
 
     /**
      * @return string|null
@@ -28,6 +58,36 @@ class ApiCertificateRetry implements ExecuteHooks
         self::$lastRung = null;
 
         return $rung;
+    }
+
+    /**
+     * @return string|null
+     */
+    public static function lastEndpoint()
+    {
+        return self::$lastEndpoint;
+    }
+
+    /**
+     * @return string|null
+     */
+    public static function consumeLastEndpoint()
+    {
+        $endpoint = self::$lastEndpoint;
+        self::$lastEndpoint = null;
+
+        return $endpoint;
+    }
+
+    /**
+     * @return boolean
+     */
+    public static function consumeCertificateRefusal()
+    {
+        $refused = self::$certificateRefused;
+        self::$certificateRefused = false;
+
+        return $refused;
     }
 
     public function hooks()
@@ -43,20 +103,78 @@ class ApiCertificateRetry implements ExecuteHooks
      */
     public function request($preempt, $args, $url)
     {
-        if ($preempt !== false || !empty($args[self::HANDLED_ARG]) || empty($args['sslverify'])) {
+        if ($preempt !== false || !empty($args[self::HANDLED_ARG])) {
             return $preempt;
         }
 
-        if (!$this->targetsApi($url)) {
+        self::$lastEndpoint = null;
+
+        $endpoints = $this->endpoints();
+        $match = $endpoints->match($url);
+
+        if ($match === null) {
             return $preempt;
         }
 
         self::$lastRung = null;
+        self::$certificateRefused = false;
+
+        if (empty($args['sslverify'])) {
+            return $preempt;
+        }
 
         $fallback = wp_umbrella_get_service('CertificateFallback');
 
         $args[self::HANDLED_ARG] = true;
+        $args['redirection'] = 0;
 
+        $single = !empty($args[ApiEndpoints::SINGLE_ENDPOINT_ARG]);
+        unset($args[ApiEndpoints::SINGLE_ENDPOINT_ARG]);
+
+        $bases = $match['is_default'] && !$single
+            ? $endpoints->preferReachable($endpoints->candidates($match['channel']))
+            : [$match['base']];
+        $firstError = null;
+
+        foreach ($bases as $base) {
+            $response = $this->send($fallback, $base . $match['path'], $args);
+
+            if (!is_wp_error($response)) {
+                self::$lastEndpoint = $base;
+                self::$certificateRefused = false;
+                $endpoints->markUp($base);
+
+                return $response;
+            }
+
+            if (count($bases) > 1 && $this->canTryAnotherEndpoint($fallback, $response)) {
+                $endpoints->markDown($base);
+            }
+
+            if ($firstError === null) {
+                $firstError = $response;
+            }
+
+            if ($this->failedOnCertificate($fallback, $response) && !$fallback->isHostnameMismatch($response->get_error_message())) {
+                self::$certificateRefused = true;
+            }
+
+            if (!$this->canTryAnotherEndpoint($fallback, $response)) {
+                break;
+            }
+        }
+
+        return $firstError;
+    }
+
+    /**
+     * @param CertificateFallback $fallback
+     * @param string $url
+     * @param array $args
+     * @return array|\WP_Error
+     */
+    protected function send($fallback, $url, $args)
+    {
         $response = wp_remote_request($url, $args);
 
         if (!$this->failedOnCertificate($fallback, $response)) {
@@ -67,39 +185,51 @@ class ApiCertificateRetry implements ExecuteHooks
 
         $bundlePath = $fallback->getBundlePath();
 
-        if ($bundlePath !== null) {
-            $response = wp_remote_request($url, array_merge($args, [
-                'sslcertificates' => $bundlePath,
-            ]));
+        if ($bundlePath === null) {
+            return $response;
+        }
 
-            if (!$this->failedOnCertificate($fallback, $response)) {
-                $this->rememberRung($response, self::RUNG_BUNDLE);
+        $response = wp_remote_request($url, array_merge($args, [
+            'sslcertificates' => $bundlePath,
+        ]));
 
-                return $response;
+        if (!$this->failedOnCertificate($fallback, $response)) {
+            $this->rememberRung($response, self::RUNG_BUNDLE);
+        }
+
+        return $response;
+    }
+
+    /**
+     * @param CertificateFallback $fallback
+     * @param \WP_Error $response
+     * @return boolean
+     */
+    protected function canTryAnotherEndpoint($fallback, $response)
+    {
+        $message = strtolower((string) $response->get_error_message());
+
+        if ($fallback->isCertificateError($message)) {
+            return true;
+        }
+
+        foreach (self::PRE_REQUEST_ERRORS as $needle) {
+            if (strpos($message, $needle) !== false) {
+                return true;
             }
         }
 
-        if (empty($args[CertificateFallback::CONNECTION_ARG])) {
-            return $response;
-        }
+        return false;
+    }
 
-        if ($fallback->isHostnameMismatch($response->get_error_message())) {
-            return $response;
-        }
+    /**
+     * @return ApiEndpoints
+     */
+    protected function endpoints()
+    {
+        $endpoints = wp_umbrella_get_service('ApiEndpoints');
 
-        $unverified = wp_remote_request($url, array_merge($args, [
-            'sslverify' => false,
-        ]));
-
-        if (is_wp_error($unverified)) {
-            return $response;
-        }
-
-        $fallback->record($response->get_error_message());
-
-        self::$lastRung = self::RUNG_UNVERIFIED;
-
-        return $unverified;
+        return $endpoints instanceof ApiEndpoints ? $endpoints : new ApiEndpoints();
     }
 
     /**
@@ -110,6 +240,16 @@ class ApiCertificateRetry implements ExecuteHooks
     protected function rememberRung($response, $rung)
     {
         self::$lastRung = is_wp_error($response) ? null : $rung;
+
+        if (self::$lastRung === null) {
+            return;
+        }
+
+        $fallback = wp_umbrella_get_service('CertificateFallback');
+
+        if ($fallback && $fallback->isActive()) {
+            $fallback->clear();
+        }
     }
 
     /**
@@ -120,20 +260,5 @@ class ApiCertificateRetry implements ExecuteHooks
     protected function failedOnCertificate($fallback, $response)
     {
         return is_wp_error($response) && $fallback->isCertificateError($response->get_error_message());
-    }
-
-    /**
-     * @param string $url
-     * @return boolean
-     */
-    protected function targetsApi($url)
-    {
-        foreach ([WP_UMBRELLA_NEW_API_URL, WP_UMBRELLA_PUBLIC_API_URL] as $base) {
-            if (strpos((string) $url, rtrim($base, '/') . '/') === 0) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

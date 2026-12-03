@@ -21,7 +21,7 @@ class HardeningOptions implements ExecuteHooksBackend
             return;
         }
 
-        if (!current_user_can('manage_options')) {
+        if (!wp_umbrella_current_user_can_manage_settings()) {
             wp_redirect(admin_url());
             return;
         }
@@ -51,7 +51,7 @@ class HardeningOptions implements ExecuteHooksBackend
 
         $hardening->updateSettings($params);
 
-        wp_redirect(admin_url('/options-general.php?page=wp-umbrella-settings&support=1'));
+        wp_redirect(wp_umbrella_get_service('SettingsPage')->getUrl(['support' => 1]));
         return;
     }
 }

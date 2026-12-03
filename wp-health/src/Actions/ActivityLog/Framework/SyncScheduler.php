@@ -2,6 +2,8 @@
 
 namespace WPUmbrella\Actions\ActivityLog\Framework;
 
+use WPUmbrella\Actions\Scheduling\RecurringChain;
+
 defined('ABSPATH') or die('Cheatin&#8217; uh?');
 
 /**
@@ -26,55 +28,28 @@ class SyncScheduler
     const MAX_INTERVAL_SECONDS = 3600;
 
     /**
-     * Schedules the recurring sync if it is not already scheduled.
-     *
-     * Two pending instances mean two recurring chains: a request checked for
-     * the sync in the gap between a run being marked complete and its next
-     * instance being created. Both chains would keep repeating forever, so
-     * they are cancelled and a single one is scheduled again.
+     * Schedules the recurring sync if it is not already scheduled, and
+     * collapses duplicate chains into one.
      *
      * @return void
      */
     public function schedule()
     {
-        if (!function_exists('as_next_scheduled_action') || !function_exists('as_schedule_recurring_action') || !function_exists('as_get_scheduled_actions')) {
+        if (!function_exists('as_get_scheduled_actions') || !function_exists('as_schedule_recurring_action')) {
             return;
         }
 
-        $pending = as_get_scheduled_actions([
-            'hook' => self::ACTION_HOOK,
-            'args' => [],
-            'group' => self::GROUP,
-            'status' => 'pending',
-            'per_page' => 2,
-        ], 'ids');
-
-        if (count($pending) === 1) {
+        if (!RecurringChain::claimCheck(self::ACTION_HOOK)) {
             return;
         }
 
-        if (count($pending) > 1) {
-            $this->unschedule();
-        } elseif (false !== as_next_scheduled_action(self::ACTION_HOOK, [], self::GROUP)) {
-            return;
-        }
-
-        $jitter = mt_rand(0, 60);
-
-        as_schedule_recurring_action(
-            time() + $jitter,
-            self::resolveInterval(),
-            self::ACTION_HOOK,
-            [],
-            self::GROUP,
-            true
-        );
+        RecurringChain::ensureSingle(self::ACTION_HOOK, self::GROUP, self::resolveInterval(), time() + mt_rand(0, 60));
     }
 
     /**
      * Cancels the recurring sync. Used on plugin deactivation, when the
      * activity log toggle is turned off, or when the interval changes and
-     * a fresh schedule is required.
+     * a fresh schedule is required in the same request.
      *
      * @return void
      */
@@ -84,7 +59,8 @@ class SyncScheduler
             return;
         }
 
-        as_unschedule_all_actions(self::ACTION_HOOK, [], self::GROUP);
+        RecurringChain::cancel(self::ACTION_HOOK);
+        RecurringChain::forgetCheck(self::ACTION_HOOK);
     }
 
     /**

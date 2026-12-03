@@ -18,14 +18,14 @@ class HtaccessClean implements ExecuteHooksBackend
 
     public function handle()
     {
-        $redirect = admin_url('options-general.php?page=wp-umbrella-settings&support=1#wpu-htaccess');
+        $redirect = wp_umbrella_get_service('SettingsPage')->getUrl(['support' => 1]) . '#wpu-htaccess';
 
         if (!isset($_POST['_wpnonce'])) {
             wp_safe_redirect($redirect);
             exit;
         }
 
-        if (!current_user_can('manage_options')) {
+        if (!wp_umbrella_current_user_can_manage_settings()) {
             wp_safe_redirect($redirect);
             exit;
         }

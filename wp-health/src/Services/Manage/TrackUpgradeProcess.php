@@ -19,7 +19,7 @@ class TrackUpgradeProcess
     {
         global $umbrellaPreUpdateData;
 
-        $umbrellaPreUpdateData = [];
+        $umbrellaPreUpdateData = $this->withoutEntries($umbrellaPreUpdateData, 'plugin', $plugins);
 
         foreach ($plugins as $plugin) {
             $pluginData = get_plugin_data(WP_PLUGIN_DIR . '/' . $plugin);
@@ -58,7 +58,7 @@ class TrackUpgradeProcess
             }, $umbrellaPreUpdateData);
         }
 
-        return $umbrellaPreUpdateData;
+        return $this->onlyEntries($umbrellaPreUpdateData, 'plugin', $plugins);
     }
 
     public function getThemeVersionFromFile($theme)
@@ -77,7 +77,7 @@ class TrackUpgradeProcess
     {
         global $umbrellaPreUpdateData;
 
-        $umbrellaPreUpdateData = [];
+        $umbrellaPreUpdateData = $this->withoutEntries($umbrellaPreUpdateData, 'theme', $themes);
 
         foreach ($themes as $theme) {
             $themeData = wp_get_theme($theme);
@@ -113,6 +113,42 @@ class TrackUpgradeProcess
             }, $umbrellaPreUpdateData);
         }
 
-        return $umbrellaPreUpdateData;
+        return $this->onlyEntries($umbrellaPreUpdateData, 'theme', $themes);
+    }
+
+    /**
+     * @param mixed  $entries
+     * @param string $key
+     * @param array  $items
+     *
+     * @return array
+     */
+    protected function withoutEntries($entries, $key, $items)
+    {
+        if (!is_array($entries)) {
+            return [];
+        }
+
+        return array_values(array_filter($entries, function ($entry) use ($key, $items) {
+            return is_array($entry) && isset($entry[$key]) && !in_array($entry[$key], $items, true);
+        }));
+    }
+
+    /**
+     * @param mixed  $entries
+     * @param string $key
+     * @param array  $items
+     *
+     * @return array
+     */
+    protected function onlyEntries($entries, $key, $items)
+    {
+        if (!is_array($entries)) {
+            return [];
+        }
+
+        return array_values(array_filter($entries, function ($entry) use ($key, $items) {
+            return is_array($entry) && isset($entry[$key]) && in_array($entry[$key], $items, true);
+        }));
     }
 }

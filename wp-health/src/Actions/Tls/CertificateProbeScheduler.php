@@ -1,6 +1,7 @@
 <?php
 namespace WPUmbrella\Actions\Tls;
 
+use WPUmbrella\Actions\Scheduling\RecurringChain;
 use WPUmbrella\Core\Hooks\DeactivationHook;
 use WPUmbrella\Core\Hooks\ExecuteHooks;
 
@@ -24,25 +25,19 @@ class CertificateProbeScheduler implements ExecuteHooks, DeactivationHook
 
     public function schedule()
     {
-        if (!function_exists('as_next_scheduled_action') || !function_exists('as_schedule_recurring_action')) {
+        if (!function_exists('as_get_scheduled_actions') || !function_exists('as_schedule_recurring_action')) {
             return;
         }
+
+        if (!RecurringChain::claimCheck(self::ACTION_HOOK)) {
+            return;
+        }
+
+        RecurringChain::ensureSingle(self::ACTION_HOOK, self::GROUP, self::INTERVAL_SECONDS, time() + mt_rand(0, self::MAX_START_DELAY_SECONDS));
 
         $next = as_next_scheduled_action(self::ACTION_HOOK, [], self::GROUP);
 
-        if (false === $next) {
-            as_schedule_recurring_action(
-                time() + mt_rand(0, self::MAX_START_DELAY_SECONDS),
-                self::INTERVAL_SECONDS,
-                self::ACTION_HOOK,
-                [],
-                self::GROUP
-            );
-
-            return;
-        }
-
-        if (true === $next || $next <= time() + self::DEGRADED_INTERVAL_SECONDS || !function_exists('as_schedule_single_action')) {
+        if (!is_int($next) || $next <= time() + self::DEGRADED_INTERVAL_SECONDS || !function_exists('as_schedule_single_action')) {
             return;
         }
 
@@ -72,7 +67,8 @@ class CertificateProbeScheduler implements ExecuteHooks, DeactivationHook
             return;
         }
 
-        as_unschedule_all_actions(self::ACTION_HOOK, [], self::GROUP);
+        RecurringChain::cancel(self::ACTION_HOOK);
+        RecurringChain::forgetCheck(self::ACTION_HOOK);
     }
 
     public function deactivate()

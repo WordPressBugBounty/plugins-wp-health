@@ -411,6 +411,8 @@ class Update extends BaseManageUpdate
                             'error' => wp_json_encode($this->getError($plugin_info)),
                         ]);
 
+                        $trace->addTrace('wp_bulk_upgrade_error_detail', $this->describeUpgradeErrorDetail($plugin_info, $skin));
+
                         $wpError = $this->describeUpgradeError($plugin_info, $skin);
                         if ($this->isFailedBeforeWriting($wpError['code']) && $this->isPluginUntouched($plugin_slug, $oldFingerprints[$plugin_slug] ?? null, $oldVersions[$plugin_slug])) {
                             $this->markUpdateFailedUntouched($return, $plugin_slug, $wpError, $oldVersions[$plugin_slug]);
@@ -805,6 +807,64 @@ class Update extends BaseManageUpdate
             'code' => (string) $error->get_error_code(),
             'message' => $this->stringifyMessage($error->get_error_message()),
         ];
+    }
+
+    /**
+     * What a failed upgrade leaves behind to explain itself: the WP_Error data
+     * (the file that could not be copied for copy_failed_*), the skin feedback
+     * and the unzip environment.
+     */
+    protected function describeUpgradeErrorDetail($pluginInfo, $skin)
+    {
+        $error = is_wp_error($pluginInfo) ? $pluginInfo : null;
+        if ($error === null && is_object($skin) && method_exists($skin, 'get_errors') && is_wp_error($skin->get_errors()) && $skin->get_errors()->get_error_code()) {
+            $error = $skin->get_errors();
+        }
+
+        $data = $error !== null ? $error->get_error_data() : null;
+        if ($data !== null && !is_string($data)) {
+            $data = wp_json_encode($data);
+        }
+
+        $messages = [];
+        if (is_object($skin) && method_exists($skin, 'get_upgrade_messages')) {
+            foreach (array_slice((array) $skin->get_upgrade_messages(), -8) as $message) {
+                $messages[] = $this->truncateForTrace(preg_replace('/\?\S*/', '', $this->stringifyMessage($message)), 200);
+            }
+        }
+
+        $tempDir = function_exists('get_temp_dir') ? get_temp_dir() : null;
+        $upgradeDir = WP_CONTENT_DIR . '/upgrade';
+
+        return [
+            'code' => $error !== null ? (string) $error->get_error_code() : null,
+            'message' => $error !== null ? $this->truncateForTrace($this->stringifyMessage($error->get_error_message()), 300) : null,
+            'data' => $data !== null ? $this->truncateForTrace((string) $data, 300) : null,
+            'skin_messages' => $messages,
+            'ziparchive' => class_exists('ZipArchive'),
+            'use_ziparchive' => (bool) apply_filters('unzip_file_use_ziparchive', true),
+            'temp_dir' => $tempDir,
+            'temp_dir_writable' => $tempDir !== null && wp_is_writable($tempDir),
+            'temp_dir_free_mb' => $this->freeSpaceMb($tempDir),
+            'upgrade_dir_writable' => wp_is_writable($upgradeDir),
+            'content_dir_free_mb' => $this->freeSpaceMb(WP_CONTENT_DIR),
+        ];
+    }
+
+    protected function freeSpaceMb($dir)
+    {
+        if ($dir === null || !function_exists('disk_free_space')) {
+            return null;
+        }
+
+        $free = @disk_free_space($dir);
+
+        return $free === false ? null : (int) round($free / 1048576);
+    }
+
+    protected function truncateForTrace($value, $length)
+    {
+        return strlen($value) > $length ? substr($value, 0, $length) . '...' : $value;
     }
 
     protected function stringifyMessage($message)

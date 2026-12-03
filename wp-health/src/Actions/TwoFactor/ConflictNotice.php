@@ -29,8 +29,6 @@ class ConflictNotice implements ExecuteHooksBackend
         'users-network',
         'user-edit',
         'user-edit-network',
-        'settings_page_wp-umbrella-settings',
-        'toplevel_page_wp-umbrella-settings',
     ];
 
     public function hooks()
@@ -112,6 +110,7 @@ class ConflictNotice implements ExecuteHooksBackend
             return false;
         }
 
-        return in_array($screen->id, self::SCREENS, true);
+        return in_array($screen->id, self::SCREENS, true)
+            || $screen->id === wp_umbrella_get_service('SettingsPage')->getHookSuffix();
     }
 }

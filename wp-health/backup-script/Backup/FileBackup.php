@@ -90,7 +90,7 @@ if (!class_exists('UmbrellaFileBackup', false)):
 
                 $directory = trim($path);
 
-                $directoryPath = $this->context->getBaseDirectory() . $directory;
+                $directoryPath = rtrim($this->context->getBaseDirectory(), DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . ltrim($directory, DIRECTORY_SEPARATOR);
 
                 $skipping = false;
                 if ($resumeInPreviousDirectory) {

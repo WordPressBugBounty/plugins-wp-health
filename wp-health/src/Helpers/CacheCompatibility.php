@@ -31,7 +31,9 @@ abstract class CacheCompatibility
             "\WPUmbrella\Thirds\Cache\CacheEnabler",
             "\WPUmbrella\Thirds\Cache\Autoptimize",
             "\WPUmbrella\Thirds\Cache\Raidboxes",
-            "\WPUmbrella\Thirds\Cache\XCloud",
+            '\WPUmbrella\Thirds\Cache\XCloud',
+            "\WPUmbrella\Thirds\Cache\SuperPageCache",
+            "\WPUmbrella\Thirds\Cache\Divi",
         ]);
     }
 }

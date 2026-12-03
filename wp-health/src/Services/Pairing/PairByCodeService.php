@@ -1,7 +1,6 @@
 <?php
 namespace WPUmbrella\Services\Pairing;
 
-use WPUmbrella\Services\Tls\CertificateFallback;
 
 if (!defined('ABSPATH')) {
     exit;
@@ -109,7 +108,6 @@ class PairByCodeService
                 'plugin_version' => defined('WP_UMBRELLA_VERSION') ? WP_UMBRELLA_VERSION : '',
             ]),
             'sslverify' => wp_umbrella_should_verify_ssl(),
-            CertificateFallback::CONNECTION_ARG => true,
             'timeout' => self::REQUEST_TIMEOUT,
         ]);
     }

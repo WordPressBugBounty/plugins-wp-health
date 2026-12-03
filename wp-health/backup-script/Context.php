@@ -527,7 +527,7 @@ if (!class_exists('UmbrellaContext', false)):
                 }
             }
 
-            return substr($filePath, strlen($this->baseDirectory) + 1);
+            return ltrim(substr($filePath, strlen($this->baseDirectory)), DIRECTORY_SEPARATOR);
         }
 
         public function createBackupDirectoryIfNotExists()

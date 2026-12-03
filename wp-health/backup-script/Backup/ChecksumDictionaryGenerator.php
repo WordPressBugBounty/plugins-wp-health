@@ -136,7 +136,7 @@ if (!class_exists('UmbrellaChecksumDictionaryGenerator', false)):
                 return;
             }
 
-            $directory = str_replace($this->context->getBaseDirectory(), '', $directory);
+            $directory = UmbrellaRelativePath::from($directory, $this->context->getBaseDirectory());
 
             $directory = $directory === '' ? '/' : $directory;
 

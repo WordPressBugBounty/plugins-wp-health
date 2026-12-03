@@ -83,20 +83,26 @@ class WpmuDevLicenseDetector extends AbstractLicenseDetector
         if (is_array($membershipData) && isset($membershipData['membership'])) {
             $membership = $membershipData['membership'];
             // WPMU DEV uses membership levels: 'full', 'single', 'free', 'expired', etc.
-            if (in_array($membership, ['full', 'single', 'unit'], true)) {
+            if (
+                in_array($membership, ['full', 'single', 'unit'], true)
+                || is_numeric($membership)
+                || (is_bool($membership) && is_numeric($membershipData['membership_full_level'] ?? null))
+            ) {
                 $status = LicenseStatus::VALID;
             } elseif ($membership === 'expired') {
                 $status = LicenseStatus::EXPIRED;
+            } elseif ($membership === 'paused') {
+                $status = LicenseStatus::DISABLED;
             } elseif ($membership === 'free') {
                 $status = LicenseStatus::INVALID;
-            } else {
+            } elseif (is_string($membership)) {
                 $status = $this->normalizeStatus($membership);
             }
         }
 
         return $this->buildLicenseData($apiKey, $status, [
             'extra_data' => [
-                'membership_type' => $membershipData['membership'] ?? null,
+                'membership_type' => is_array($membershipData) ? ($membershipData['membership'] ?? null) : null,
             ],
         ]);
     }
@@ -108,7 +114,7 @@ class WpmuDevLicenseDetector extends AbstractLicenseDetector
      */
     private function findApiKey(): string
     {
-        if (defined('WPMUDEV_APIKEY')) {
+        if (defined('WPMUDEV_APIKEY') && WPMUDEV_APIKEY && is_string(WPMUDEV_APIKEY)) {
             return WPMUDEV_APIKEY;
         }
 

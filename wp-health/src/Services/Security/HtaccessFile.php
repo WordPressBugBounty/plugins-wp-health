@@ -11,7 +11,7 @@ class HtaccessFile
 {
     const MARKER = 'WP Umbrella';
     const HEADERS_MARKER = 'WP Umbrella Headers';
-    const BLOCK_VERSION = 10;
+    const BLOCK_VERSION = 11;
     const UPLOADS_BLOCK_VERSION = 2;
     const SANDBOX_DIRNAME = 'wpu-htcheck';
     const CANARY_DIRNAME = 'wpu-canary';
@@ -176,11 +176,37 @@ class HtaccessFile
 
     /**
      * Same values as the PHP filter, read from the same constant so the two
-     * paths cannot drift. "Header always set" replaces a header rather than
-     * appending to it, so whichever of the two lands last wins and both stay in
-     * agreement either way.
+     * paths cannot drift. Apache keeps the headers PHP sends and the ones
+     * "Header always" sets in two separate tables and sends both, so the
+     * single-valued headers are unset from the first before they are set in
+     * the second. Content-Security-Policy is not: unsetting it would also drop
+     * a policy another plugin sends, and two copies of ours are harmless.
      */
     protected function getSecurityHeaderLines()
+    {
+        $replaced = [
+            'X-Frame-Options' => 'SAMEORIGIN',
+            'X-Content-Type-Options' => 'nosniff',
+            'Referrer-Policy' => 'strict-origin-when-cross-origin',
+        ];
+
+        $lines = ['<IfModule mod_headers.c>'];
+
+        foreach ($replaced as $name => $value) {
+            $lines[] = 'Header unset ' . $name;
+            $lines[] = 'Header always set ' . $name . ' "' . $value . '"';
+        }
+
+        $lines[] = 'Header always set Content-Security-Policy "' . SecurityHeaders::CONTENT_SECURITY_POLICY . '"';
+        $lines[] = '</IfModule>';
+
+        return $lines;
+    }
+
+    /**
+     * The header set as v6 to v10 wrote it, before each header was unset first.
+     */
+    protected function getV10SecurityHeaderLines()
     {
         return [
             '<IfModule mod_headers.c>',
@@ -292,7 +318,7 @@ class HtaccessFile
         ];
 
         foreach ($this->getNoScriptDirectories() as $directory) {
-            $lines[] = 'RewriteRule ^wp-content/' . $directory . '/.*\.' . $extensions . '(/|$) - [NC,F,L]';
+            $lines[] = 'RewriteRule ^wp-content/' . $directory . '/.*\.' . $extensions . '(\.|/|$) - [NC,F,L]';
         }
 
         if ($withWpIncludesRule) {
@@ -332,8 +358,8 @@ class HtaccessFile
     }
 
     /**
-     * The blocks as v8 and v9 wrote them, frozen so they cannot drift with the
-     * current one.
+     * The blocks as v8, v9 and v10 wrote them, frozen so they cannot drift with
+     * the current one.
      */
     protected function buildV8HardeningLines($withWpIncludesRule)
     {
@@ -343,6 +369,11 @@ class HtaccessFile
     protected function buildV9HardeningLines($withWpIncludesRule)
     {
         return $this->buildFrozenHardeningLines($withWpIncludesRule, 9, $this->getV8ProtectedNames() . '|\.nfs[0-9a-f]{8,}');
+    }
+
+    protected function buildV10HardeningLines($withWpIncludesRule)
+    {
+        return $this->buildFrozenHardeningLines($withWpIncludesRule, 10, $this->getV8ProtectedNames() . '|\.nfs[0-9a-f]{8,}|\.maintenance');
     }
 
     protected function getV8ProtectedNames()
@@ -586,6 +617,8 @@ class HtaccessFile
         $rulesets = [
             $this->buildHardeningLines(true),
             $this->buildHardeningLines(false),
+            $this->buildV10HardeningLines(true),
+            $this->buildV10HardeningLines(false),
             $this->buildV9HardeningLines(true),
             $this->buildV9HardeningLines(false),
             $this->buildV8HardeningLines(true),
@@ -599,6 +632,7 @@ class HtaccessFile
         $headerSets = [
             [],
             $this->getSecurityHeaderLines(),
+            $this->getV10SecurityHeaderLines(),
             $this->getPreviousSecurityHeaderLines(),
         ];
 
@@ -1271,16 +1305,20 @@ class HtaccessFile
      */
     public function cleanUmbrellaBlockFiles()
     {
-        $result = $this->cleanRootBlock();
-
-        if ($result['status'] === 'error') {
-            return $result;
-        }
-
-        $result['uploads'] = $this->cleanUploadsBlock();
-        $result['headers'] = $this->cleanSecurityHeadersBlock();
+        $result = $this->runCleanup([$this, 'cleanRootBlock']);
+        $result['uploads'] = $this->runCleanup([$this, 'cleanUploadsBlock']);
+        $result['headers'] = $this->runCleanup([$this, 'cleanSecurityHeadersBlock']);
 
         return $result;
+    }
+
+    protected function runCleanup(callable $cleanup)
+    {
+        try {
+            return $cleanup();
+        } catch (\Throwable $e) {
+            return ['status' => 'error', 'reason' => 'exception'];
+        }
     }
 
     protected function cleanRootBlock()

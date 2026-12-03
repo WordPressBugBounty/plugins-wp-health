@@ -8,15 +8,12 @@ function wp_umbrella_init_defined_standalone()
     define('WP_UMBRELLA_NAME', 'WP Umbrella');
     define('WP_UMBRELLA_SLUG', 'wp-health');
     define('WP_UMBRELLA_OPTION_GROUP', 'group-wp-health');
-    define('WP_UMBRELLA_VERSION', '2.28.1');
+    define('WP_UMBRELLA_VERSION', '3.0.0');
     define('WP_UMBRELLA_GOD_HANDLER_VERSION', '1.0.1');
     define('WP_UMBRELLA_PHP_MIN', '7.4');
 
     define('WP_UMBRELLA_DIR', __DIR__);
     define('WP_UMBRELLA_DIR_MAIN_FILE', WP_UMBRELLA_DIR . '/wp-health.php');
-    define('WP_UMBRELLA_DIR_WPU_BACKUP', WP_UMBRELLA_DIR . '/wpu-backup');
-    define('WP_UMBRELLA_DIR_WPU_RESTORE', WP_UMBRELLA_DIR . '/wpu-restore');
-    define('WP_UMBRELLA_DIR_WPU_BACKUP_BOX', WP_UMBRELLA_DIR_WPU_BACKUP . '/box');
     define('WP_UMBRELLA_DIR_TEMP_RESTORE', WP_UMBRELLA_DIR . '/temp-restore');
     define('WP_UMBRELLA_LANGUAGES', WP_UMBRELLA_DIR . '/languages/');
     define('WP_UMBRELLA_DIR_DIST', WP_UMBRELLA_DIR . '/dist');
@@ -25,13 +22,14 @@ function wp_umbrella_init_defined_standalone()
     if (file_exists(ABSPATH . 'wp-umbrella-config.php')) {
         require_once ABSPATH . '/wp-umbrella-config.php';
     } else {
-        define('WP_UMBRELLA_NEW_API_URL', 'https://api-umb1.wp-umbrella.com');
+        define('WP_UMBRELLA_NEW_API_URL', 'https://eu1-wp.api.wp-umbrella.com');
+        define('WP_UMBRELLA_API_ENDPOINTS_MANAGED', true);
         define('WP_UMBRELLA_APP_URL', 'https://app.wp-umbrella.com');
         define('WP_UMBRELLA_DEBUG', false);
     }
 
     if (!defined('WP_UMBRELLA_PUBLIC_API_URL')) {
-        define('WP_UMBRELLA_PUBLIC_API_URL', 'https://public-api.wp-umbrella.com');
+        define('WP_UMBRELLA_PUBLIC_API_URL', 'https://eu1-public.api.wp-umbrella.com');
     }
 }
 
@@ -136,6 +134,14 @@ function wp_umbrella_get_option($key, $secure = true)
 function wp_umbrella_allowed()
 {
     return wp_umbrella_get_option('allowed');
+}
+
+/**
+ * @return bool
+ */
+function wp_umbrella_current_user_can_manage_settings()
+{
+    return wp_umbrella_get_service('WhiteLabel')->currentUserCanManageSettings();
 }
 
 /**
@@ -299,12 +305,20 @@ function wp_umbrella_snapshot_request_args()
         'timeout' => 30,
         'blocking' => false,
         'sslverify' => apply_filters('https_local_ssl_verify', false),
-        'user-agent' => 'WordPress/' . get_bloginfo('version') . '; ' . home_url('/') . '; WPUmbrella',
+        'user-agent' => wp_umbrella_worker_user_agent(),
         'headers' => [
             'Referer' => admin_url(),
         ],
         'body' => wp_umbrella_snapshot_request_body(),
     ];
+}
+
+/**
+ * @return string
+ */
+function wp_umbrella_worker_user_agent()
+{
+    return 'WordPress/' . get_bloginfo('version') . '; ' . home_url('/') . '; WPUmbrella';
 }
 
 function wp_umbrella_request_token_from_response($response)
@@ -356,9 +370,19 @@ function wp_umbrella_handle_outbound_response($response)
         return $response;
     }
 
+    $endpoint = \WPUmbrella\Actions\Tls\ApiCertificateRetry::lastEndpoint();
+    if ($endpoint !== null && $endpoint !== (new \WPUmbrella\Services\Api\ApiEndpoints())->defaultBase(\WPUmbrella\Services\Api\ApiEndpoints::CHANNEL_API)) {
+        return $response;
+    }
+
     $body = json_decode(wp_remote_retrieve_body($response), true);
     if (!is_array($body) || !isset($body['code'])) {
         return $response;
+    }
+
+    $connectionState = wp_umbrella_get_service('ConnectionState');
+    if ($connectionState->isRefusal($code, $body)) {
+        $connectionState->markNeedsReconnect();
     }
 
     if ($body['code'] !== 'invalid_token') {
@@ -420,9 +444,7 @@ function wp_umbrella_should_verify_ssl()
         return (bool) WP_UMBRELLA_SSL_VERIFY;
     }
 
-    $verify = !is_array(get_option(\WPUmbrella\Services\Tls\CertificateFallback::OPTION_KEY));
-
-    return (bool) apply_filters('wp_umbrella_ssl_verify', $verify);
+    return (bool) apply_filters('wp_umbrella_ssl_verify', true);
 }
 
 /**

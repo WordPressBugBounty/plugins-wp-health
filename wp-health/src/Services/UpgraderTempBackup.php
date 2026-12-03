@@ -238,6 +238,11 @@ class UpgraderTempBackup
             WP_Filesystem();
         }
 
+        $unavailable = $this->filesystemUnavailable();
+        if ($unavailable !== null) {
+            return $unavailable;
+        }
+
         if (empty($args['slug']) || empty($args['src']) || empty($args['dir'])) {
             return [
                 'code' => 'missing_parameters',
@@ -612,6 +617,26 @@ class UpgraderTempBackup
         return [
             'code' => 'success',
             'success' => true
+        ];
+    }
+
+    protected function filesystemUnavailable()
+    {
+        global $wp_filesystem;
+
+        if (is_object($wp_filesystem) && !(isset($wp_filesystem->errors) && is_wp_error($wp_filesystem->errors) && $wp_filesystem->errors->get_error_code())) {
+            return null;
+        }
+
+        $method = is_object($wp_filesystem) && isset($wp_filesystem->method) ? $wp_filesystem->method : null;
+        if ($method === null && function_exists('get_filesystem_method')) {
+            $method = get_filesystem_method();
+        }
+
+        return [
+            'code' => 'fs_unavailable',
+            'message' => sprintf('Filesystem unavailable (method: %s)', $method ? $method : 'unknown'),
+            'success' => false,
         ];
     }
 

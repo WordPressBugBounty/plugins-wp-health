@@ -2,10 +2,20 @@
 namespace WPUmbrella\Controller;
 
 use WPUmbrella\Core\Models\AbstractController;
+use WPUmbrella\Core\Scheduler\TimeLimit;
 use WPUmbrella\Services\Plugin\UpdateLock;
 
 class PrepareUpdate extends AbstractController
 {
+    use TimeLimit;
+
+    /**
+     * Copying a large theme (Divi, YOOtheme) on slow storage takes well over the
+     * 30 seconds many hosts give PHP by default: the copy was cut mid-way and the
+     * request ended on a 500. The worker waits up to 120 seconds for a theme.
+     */
+    const TIME_LIMIT = 300;
+
     /**
      * Dedicated backup step for plugin/theme updates.
      * Called as a separate HTTP request before the actual update,
@@ -18,10 +28,16 @@ class PrepareUpdate extends AbstractController
 
     public function executePost($params)
     {
+        $this->raiseTimeLimit(self::TIME_LIMIT);
+
         $plugin = isset($params['plugin']) ? $params['plugin'] : null;
         $theme = isset($params['theme']) ? $params['theme'] : null;
         $lockToken = isset($params['lock_token']) ? $params['lock_token'] : null;
         $expectedVersion = isset($params['expected_version']) && is_string($params['expected_version']) ? $params['expected_version'] : null;
+
+        if (!empty($params['filesystem_direct'])) {
+            wp_umbrella_get_service('FilesystemMethod')->requestDirect();
+        }
 
         if (!$plugin && !$theme) {
             return $this->returnResponse([
@@ -104,12 +120,23 @@ class PrepareUpdate extends AbstractController
             throw $e;
         }
 
+        $response['filesystem'] = $this->filesystemDiagnostic();
+
         if ($hasToken && $response['status'] !== 'ready') {
             $lock->release($lockSlug, $lockToken);
             $trace->addTrace('update_lock_released');
         }
 
         return $this->returnResponse($response);
+    }
+
+    protected function filesystemDiagnostic()
+    {
+        try {
+            return wp_umbrella_get_service('FilesystemMethod')->diagnostic();
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     protected function backupPlugin($plugin, $pluginSlug, $trace, $expectedVersion = null)

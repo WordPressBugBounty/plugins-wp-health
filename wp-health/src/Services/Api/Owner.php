@@ -12,6 +12,21 @@ class Owner extends BaseClient
     protected $ownerImplicit = null;
 
     /**
+     * HTTP status of the last /v1/me call, 0 when no answer came back.
+     *
+     * @var int|null
+     */
+    protected $lastStatus = null;
+
+    /**
+     * @return int|null
+     */
+    public function getLastStatus()
+    {
+        return $this->lastStatus;
+    }
+
+    /**
      * Fallback on owner api key wp_remote_get.
      *
      * @param string $apiKey
@@ -31,6 +46,7 @@ class Owner extends BaseClient
             curl_setopt($ch, CURLOPT_HEADER, 0);
             curl_setopt($ch, CURLOPT_HTTPGET, true);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_USERAGENT, wp_umbrella_worker_user_agent());
             $verify = wp_umbrella_should_verify_ssl();
             curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, $verify ? 2 : 0);
             curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, $verify ? 1 : 0);
@@ -43,6 +59,7 @@ class Owner extends BaseClient
             ]);
 
             $result = curl_exec($ch);
+            $this->lastStatus = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
             curl_close($ch);
         } catch (\Exception $e) {
             return null;
@@ -66,7 +83,6 @@ class Owner extends BaseClient
             $response = wp_remote_get(WP_UMBRELLA_NEW_API_URL . '/v1/external/me', [
                 'headers' => $this->getHeadersV2($apiKey),
                 'sslverify' => wp_umbrella_should_verify_ssl(),
-                CertificateFallback::CONNECTION_ARG => true,
                 'timeout' => 40,
             ]);
         } catch (\Exception $e) {
@@ -89,6 +105,8 @@ class Owner extends BaseClient
      */
     public function getOwnerByApiKeyV2($apiKey)
     {
+        $this->lastStatus = 0;
+
         try {
             $response = wp_remote_get(WP_UMBRELLA_NEW_API_URL . '/v1/me', [
                 'headers' => $this->getHeadersV2($apiKey),
@@ -98,6 +116,8 @@ class Owner extends BaseClient
         } catch (\Exception $e) {
             return null;
         }
+
+        $this->lastStatus = (int) wp_remote_retrieve_response_code($response);
 
         $body = json_decode(wp_remote_retrieve_body($response), true);
         if (isset($body['code']) && apply_filters('wp_umbrella_get_owner_try_curl', false)) {
@@ -122,6 +142,8 @@ class Owner extends BaseClient
         }
 
         $response = $this->getOwnerByApiKeyV2($bearer);
+
+        wp_umbrella_get_service('ConnectionState')->recordCheck((int) $this->lastStatus, $response);
 
         if (!isset($response['result'])) {
             return $response;

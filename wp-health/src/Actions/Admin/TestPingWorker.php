@@ -18,9 +18,9 @@ class TestPingWorker implements ExecuteHooksBackend
 
     public function handle()
     {
-        $redirect = admin_url('options-general.php?page=wp-umbrella-settings&support=1#wpu-test-ping');
+        $redirect = wp_umbrella_get_service('SettingsPage')->getUrl(['support' => 1]) . '#wpu-test-ping';
 
-        if (!current_user_can('manage_options')) {
+        if (!wp_umbrella_current_user_can_manage_settings()) {
             wp_safe_redirect($redirect);
             exit;
         }
@@ -54,7 +54,7 @@ class TestPingWorker implements ExecuteHooksBackend
                 $this->storeResult([
                     'status' => 'ok',
                     'reason' => 'signed',
-                    'message' => __('This site is connected through signed communication. WP Umbrella reaches the site directly, so there is no outbound token to ping.', 'wp-health'),
+                    'message' => wp_umbrella_get_service('WhiteLabel')->brand(__('This site is connected through signed communication. WP Umbrella reaches the site directly, so there is no outbound token to ping.', 'wp-health')),
                 ]);
                 wp_safe_redirect($redirect);
                 exit;
@@ -63,7 +63,7 @@ class TestPingWorker implements ExecuteHooksBackend
             $this->storeResult([
                 'status' => 'error',
                 'reason' => 'not_connected',
-                'message' => __('Site not connected to WP Umbrella. Configure the plugin before running the ping.', 'wp-health'),
+                'message' => wp_umbrella_get_service('WhiteLabel')->brand(__('Site not connected to WP Umbrella. Configure the plugin before running the ping.', 'wp-health')),
             ]);
             wp_safe_redirect($redirect);
             exit;

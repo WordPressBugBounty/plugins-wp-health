@@ -27,7 +27,7 @@ class Option
         return $this->optionsDefault;
     }
 
-	protected function getOptionsWithoutCache(){
+	public function getOptionsWithoutCache(){
 
 		global $wpdb;
 
@@ -135,6 +135,13 @@ class Option
             'secure' => false,
         ]);
 
+        $renewed = false;
+        foreach (['request_token', 'public_key'] as $key) {
+            if (!empty($options[$key]) && (!isset($stored[$key]) || $options[$key] !== $stored[$key])) {
+                $renewed = true;
+            }
+        }
+
         foreach ($stored as $key => $value) {
             if (array_key_exists($key, $options)) {
                 continue;
@@ -144,6 +151,10 @@ class Option
         }
 
         update_option(WP_UMBRELLA_SLUG, $options);
+
+        if ($renewed) {
+            wp_umbrella_get_service('ConnectionState')->clear();
+        }
 
         return $this;
     }

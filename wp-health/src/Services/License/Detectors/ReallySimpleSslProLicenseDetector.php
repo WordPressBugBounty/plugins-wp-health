@@ -21,6 +21,13 @@ class ReallySimpleSslProLicenseDetector extends AbstractLicenseDetector
     protected $licenseType = LicenseType::EDD;
 
     /**
+     * Cached statuses not handled by LicenseStatus::normalize()
+     */
+    protected const CACHED_STATUSES = [
+        'error' => LicenseStatus::UNKNOWN,
+    ];
+
+    /**
      * {@inheritdoc}
      */
     public function detect(array $options = []): ?array
@@ -31,15 +38,38 @@ class ReallySimpleSslProLicenseDetector extends AbstractLicenseDetector
             return null;
         }
 
-        $status = get_option('rsssl_license_status');
+        $cache = get_site_option('rsssl_cache');
+        $status = is_array($cache) ? ($cache['license']['global']['pro_license_status']['value'] ?? null) : null;
 
         if (!empty($status) && is_string($status)) {
-            $status = $this->normalizeStatus($status);
+            $status = self::CACHED_STATUSES[$status] ?? $this->normalizeStatus($status);
         } else {
             $status = LicenseStatus::UNKNOWN;
         }
 
-        return $this->buildLicenseData($licenseKey, $status);
+        return $this->buildLicenseData($licenseKey, $status, [
+            'license_expires' => $this->findExpires(),
+        ]);
+    }
+
+    /**
+     * @return string|null
+     */
+    protected function findExpires(): ?string
+    {
+        $expires = get_site_option('rsssl_pro_license_expires');
+
+        if (empty($expires) || !is_string($expires)) {
+            return null;
+        }
+
+        if ($expires === 'lifetime') {
+            return $expires;
+        }
+
+        $date = \DateTime::createFromFormat('!' . get_option('date_format'), $expires);
+
+        return $date ? $date->format('Y-m-d') : null;
     }
 
     /**
@@ -52,7 +82,7 @@ class ReallySimpleSslProLicenseDetector extends AbstractLicenseDetector
         // Try the new options wrapper
         $options = get_option('rsssl_options');
 
-        if (is_array($options) && !empty($options['license'])) {
+        if (is_array($options) && !empty($options['license']) && is_string($options['license'])) {
             return $options['license'];
         }
 

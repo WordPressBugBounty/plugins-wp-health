@@ -1,6 +1,7 @@
 <?php
 namespace WPUmbrella\Actions\TwoFactor;
 
+use WPUmbrella\Actions\EnforceSuspendedUser;
 use WPUmbrella\Core\Hooks\ExecuteHooks;
 use WPUmbrella\Services\TwoFactor\LoginToken;
 use WPUmbrella\Services\TwoFactor\RecoveryCodes;
@@ -90,11 +91,7 @@ class LoginInterceptor implements ExecuteHooks
             return;
         }
 
-        $token = $this->loginToken->issue($user->ID, [
-            'rememberme' => !empty($_POST['rememberme']),
-            'redirectTo' => isset($_REQUEST['redirect_to']) ? (string) $_REQUEST['redirect_to'] : '',
-            'loginQuery' => $this->loginPageQuery(),
-        ]);
+        $token = $this->issueLoginToken($user);
 
         $this->destroyIssuedSession($user->ID);
 
@@ -107,6 +104,60 @@ class LoginInterceptor implements ExecuteHooks
 
         $this->renderChallenge($token, null);
         exit;
+    }
+
+    /**
+     * @param \WP_User $user
+     *
+     * @return string
+     */
+    protected function issueLoginToken($user)
+    {
+        return $this->loginToken->issue($user->ID, [
+            'rememberme' => !empty($_POST['rememberme']),
+            'redirectTo' => isset($_REQUEST['redirect_to']) ? (string) $_REQUEST['redirect_to'] : '',
+            'loginQuery' => $this->loginPageQuery(),
+            'passwordFragment' => $this->passwordFragment($this->freshUser($user)),
+        ]);
+    }
+
+    /**
+     * @param \WP_User $user
+     *
+     * @return string
+     */
+    protected function passwordFragment($user)
+    {
+        return hash_hmac('sha256', (string) $user->user_pass, wp_salt('auth'));
+    }
+
+    /**
+     * @param \WP_User $user
+     *
+     * @return \WP_User
+     */
+    protected function freshUser($user)
+    {
+        $fresh = get_user_by('id', $user->ID);
+
+        return $fresh ? $fresh : $user;
+    }
+
+    /**
+     * @param \WP_User $user
+     * @param array    $payload
+     *
+     * @return bool
+     */
+    protected function canCompleteLogin($user, array $payload)
+    {
+        if (get_user_meta($user->ID, EnforceSuspendedUser::META_KEY, true)) {
+            return false;
+        }
+
+        $fragment = isset($payload['passwordFragment']) ? (string) $payload['passwordFragment'] : '';
+
+        return $fragment !== '' && hash_equals($this->passwordFragment($user), $fragment);
     }
 
     /**
@@ -147,7 +198,7 @@ class LoginInterceptor implements ExecuteHooks
         }
 
         if ($decision === TwoFactorLoginFlow::SETUP_UNAVAILABLE) {
-            $this->renderSetup($token, $user, __('Two-factor authentication could not be saved on this site. Contact your host or WP Umbrella support.', 'wp-health'));
+            $this->renderSetup($token, $user, wp_umbrella_get_service('WhiteLabel')->brand(__('Two-factor authentication could not be saved on this site. Contact your host or WP Umbrella support.', 'wp-health')));
             exit;
         }
 
@@ -241,7 +292,13 @@ class LoginInterceptor implements ExecuteHooks
             $this->bounceToLogin();
         }
 
-        return [$token, $payload, get_user_by('id', $payload['userId'])];
+        $user = get_user_by('id', $payload['userId']);
+
+        if (!$user || !$this->canCompleteLogin($user, $payload)) {
+            $this->bounceToLogin();
+        }
+
+        return [$token, $payload, $user];
     }
 
     /**
@@ -317,7 +374,7 @@ class LoginInterceptor implements ExecuteHooks
     {
         $payload = $this->loginToken->consume($token);
 
-        if ($payload === null) {
+        if ($payload === null || !$this->canCompleteLogin($user, $payload)) {
             $this->bounceToLogin();
         }
 

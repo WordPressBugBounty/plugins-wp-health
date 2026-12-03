@@ -5,7 +5,6 @@ use WPUmbrella\Core\UmbrellaDateTime;
 use WPUmbrella\Core\Scheduler\MemoryLimit;
 use WPUmbrella\Core\Scheduler\TimeLimit;
 use WPUmbrella\Models\Backup\BackupTask;
-use WPUmbrella\Services\Api\Backup;
 
 class SnapshotData implements Scheduler
 {

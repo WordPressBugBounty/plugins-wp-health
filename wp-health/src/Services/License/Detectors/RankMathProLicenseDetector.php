@@ -22,42 +22,73 @@ class RankMathProLicenseDetector extends AbstractLicenseDetector
      */
     public function detect(array $options = []): ?array
     {
-        $licenseData = get_option('rank_math_connect_data');
+        $licenseData = $this->getConnectData();
 
         if (empty($licenseData) || !is_array($licenseData)) {
-            return null;
+            return $this->detectFromConstant();
         }
 
-        $apiKey = $licenseData['api_key'] ?? '';
+        $apiKey = $this->decrypt($licenseData['api_key'] ?? '');
 
         if (empty($apiKey)) {
-            return null;
+            return $this->detectFromConstant();
         }
 
-        // Rank Math stores connection status in the connect data
-        $connected = $licenseData['connected'] ?? null;
-        $plan = $licenseData['plan'] ?? null;
+        $plan = $this->decrypt($licenseData['plan'] ?? '');
 
-        if ($connected === true || $connected === 'yes') {
-            $status = LicenseStatus::VALID;
-        } elseif ($connected === false || $connected === 'no') {
+        if (empty($licenseData['connected']) || $plan === '') {
             $status = LicenseStatus::INVALID;
+        } elseif ($plan === 'free') {
+            $status = LicenseStatus::EXPIRED;
         } else {
-            // Fallback: check rank_math_pro_license_status option
-            $storedStatus = get_option('rank_math_pro_license_status');
-            if (!empty($storedStatus) && is_string($storedStatus)) {
-                $status = $this->normalizeStatus($storedStatus);
-            } else {
-                $status = LicenseStatus::UNKNOWN;
-            }
+            $status = LicenseStatus::VALID;
         }
 
         return $this->buildLicenseData($apiKey, $status, [
             'extra_data' => [
-                'username' => $licenseData['username'] ?? null,
-                'email' => $licenseData['email'] ?? null,
-                'plan' => $plan,
+                'plan' => $plan !== '' ? $plan : null,
             ],
         ]);
+    }
+
+    /**
+     * @return array|null
+     */
+    protected function detectFromConstant(): ?array
+    {
+        if (!defined('RANK_MATH_LICENCE_KEY') || !is_string(RANK_MATH_LICENCE_KEY) || RANK_MATH_LICENCE_KEY === '') {
+            return null;
+        }
+
+        return $this->buildLicenseData(RANK_MATH_LICENCE_KEY, LicenseStatus::UNKNOWN);
+    }
+
+    /**
+     * @return mixed
+     */
+    protected function getConnectData()
+    {
+        if (is_multisite() && function_exists('is_plugin_active_for_network') && is_plugin_active_for_network('seo-by-rank-math/rank-math.php')) {
+            return get_blog_option(get_main_site_id(), 'rank_math_connect_data', false);
+        }
+
+        return get_option('rank_math_connect_data', false);
+    }
+
+    /**
+     * @param mixed $value
+     * @return string
+     */
+    protected function decrypt($value): string
+    {
+        if (!is_string($value)) {
+            return '';
+        }
+
+        if (class_exists('\RankMath\Data_Encryption')) {
+            return (string) \RankMath\Data_Encryption::decrypt($value);
+        }
+
+        return $value;
     }
 }

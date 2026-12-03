@@ -1,7 +1,6 @@
 <?php
 namespace WPUmbrella\Services\Api;
 
-use WPUmbrella\Services\Tls\CertificateFallback;
 
 class Projects extends BaseClient
 {
@@ -20,7 +19,6 @@ class Projects extends BaseClient
                 'headers' => $this->getHeadersV2($token),
                 'body' => json_encode($data),
                 'sslverify' => wp_umbrella_should_verify_ssl(),
-                CertificateFallback::CONNECTION_ARG => true,
                 'timeout' => 50,
             ]));
         } catch (\Exception $e) {
@@ -42,7 +40,6 @@ class Projects extends BaseClient
                 'headers' => $this->getHeadersV2($token),
                 'body' => json_encode($data),
                 'sslverify' => wp_umbrella_should_verify_ssl(),
-                CertificateFallback::CONNECTION_ARG => true,
                 'timeout' => 50,
             ]));
         } catch (\Exception $e) {
@@ -68,15 +65,6 @@ class Projects extends BaseClient
                 'body' => json_encode($data),
                 'timeout' => 50,
             ]));
-
-            if (is_wp_error($response)) {
-                $url = sprintf(WP_UMBRELLA_API_URL . '/v1/projects/%s/snapshot-wp-data', $id);
-                $response = wp_umbrella_handle_outbound_response(wp_remote_post($url, [
-                    'headers' => $this->getHeadersV2($token),
-                    'body' => json_encode($data),
-                    'timeout' => 50,
-                ]));
-            }
         } catch (\Exception $e) {
             return null;
         }

@@ -170,6 +170,16 @@ class SignedRequestVerifier
             return false;
         }
 
+        if ($body !== null && $body !== '' && !$this->isJsonRequest($headers)) {
+            wp_umbrella_debug_log("signed request {$ctx}: unsupported content type");
+            return false;
+        }
+
+        if (isset($_POST['rest_route'])) {
+            wp_umbrella_debug_log("signed request {$ctx}: body route rejected");
+            return false;
+        }
+
         if ($this->hasMethodOverride($headers, $query)) {
             wp_umbrella_debug_log("signed request {$ctx}: method override rejected");
             return false;
@@ -287,6 +297,29 @@ class SignedRequestVerifier
         }
 
         return false;
+    }
+
+    protected function isJsonRequest(array $headers)
+    {
+        $contentTypes = array_filter([
+            isset($headers['content-type']) ? $headers['content-type'] : null,
+            isset($_SERVER['CONTENT_TYPE']) ? $_SERVER['CONTENT_TYPE'] : null,
+        ], function ($contentType) {
+            return is_string($contentType) && $contentType !== '';
+        });
+
+        if (empty($contentTypes)) {
+            return false;
+        }
+
+        foreach ($contentTypes as $contentType) {
+            $mediaType = strtolower(trim(explode(';', $contentType, 2)[0]));
+            if ($mediaType !== 'application/json') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     protected function decodePublicKey($publicKey)

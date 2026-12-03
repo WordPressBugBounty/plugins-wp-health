@@ -21,6 +21,7 @@ class CanUpdate extends AbstractController
         return $this->returnResponse([
             'success' => true,
             'can_update' => !$hasActiveUpdates,
+            'managed_by_host' => wp_umbrella_get_service('CoreHostManagedUpdates')->detect(),
         ]);
     }
 }

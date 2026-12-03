@@ -61,7 +61,11 @@ class Register
 
         $body = json_decode(wp_remote_retrieve_body($response), true);
 
-        if (!$body['success']) {
+        if (!is_array($body)) {
+            return null;
+        }
+
+        if (empty($body['success'])) {
             return $body;
         }
 

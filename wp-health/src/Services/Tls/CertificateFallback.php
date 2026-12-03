@@ -9,10 +9,6 @@ class CertificateFallback
 {
     const OPTION_KEY = 'wp_umbrella_tls_fallback';
 
-    const CONNECTION_ARG = 'wp_umbrella_connection';
-
-    const MAX_ERROR_LENGTH = 300;
-
     /**
      * @return boolean
      */
@@ -33,19 +29,6 @@ class CertificateFallback
         }
 
         return $state;
-    }
-
-    /**
-     * @param string $error
-     * @return void
-     */
-    public function record($error)
-    {
-        update_option(self::OPTION_KEY, [
-            'recorded_at' => gmdate('c'),
-            'error' => substr((string) $error, 0, self::MAX_ERROR_LENGTH),
-            'plugin_version' => defined('WP_UMBRELLA_VERSION') ? WP_UMBRELLA_VERSION : null,
-        ], true);
     }
 
     /**
@@ -77,6 +60,10 @@ class CertificateFallback
     public function isCertificateError($message)
     {
         $message = strtolower((string) $message);
+
+        if (strpos($message, 'curl error 56:') !== false || strpos($message, 'ssl_read') !== false) {
+            return false;
+        }
 
         if (preg_match('/curl error (60|77|83):/', $message)) {
             return true;

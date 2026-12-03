@@ -2,6 +2,7 @@
 namespace WPUmbrella\Services\WordPress;
 
 use WP_Rewrite;
+use WPUmbrella\Actions\EnforceSuspendedUser;
 
 class WordPressContext
 {
@@ -152,6 +153,10 @@ class WordPressContext
 
     public function canOneClickLoginAs($userId)
     {
+        if (get_user_meta($userId, EnforceSuspendedUser::META_KEY, true)) {
+            return false;
+        }
+
         if (!is_multisite()) {
             return true;
         }

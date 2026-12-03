@@ -43,6 +43,8 @@ class RequestSettings
 
         $wpContext->setConstant('WP_USER_ADMIN', false);
         $wpContext->setConstant('WP_BLOG_ADMIN', true);
+
+        wp_umbrella_get_service('FilesystemMethod')->preferDirect();
     }
 
     public function setupAdminUser()
@@ -157,6 +159,7 @@ class RequestSettings
 
         add_filter('http_response', [$this, 'captureCacheUpdateCall'], WP_UMBRELLA_MAX_PRIORITY_HOOK, 3);
         add_filter('pre_http_request', [$this, 'interceptCacheUpdateCall'], WP_UMBRELLA_MAX_PRIORITY_HOOK, 3);
+        add_filter('wp_defender_2fa_user_enabled', '__return_false', WP_UMBRELLA_MAX_PRIORITY_HOOK);
         require_once $context->getConstant('ABSPATH') . 'wp-admin/includes/admin.php';
 
         // set_current_screen() fires the current_screen hook, which third parties use to

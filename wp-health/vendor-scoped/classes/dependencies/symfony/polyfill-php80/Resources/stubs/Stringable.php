@@ -10,7 +10,7 @@
  */
 
 if (\PHP_VERSION_ID < 80000) {
-    interface WPUmbrellaVendor_WPUmbrellaVendor_WPUmbrellaVendor_Stringable
+    interface WPUmbrellaVendor_Stringable
     {
         /**
          * @return string

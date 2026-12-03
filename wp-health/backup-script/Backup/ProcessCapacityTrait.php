@@ -43,7 +43,7 @@ if (!trait_exists('UmbrellaProcessCapacityTrait', false)):
 			}
 
 			$directoriesExcluded = $this->getContext()->getDirectoriesExcluded();
-			$dirnameForFilepath = trim(str_replace($this->getContext()->getBaseDirectory(), '', $directory));
+			$dirnameForFilepath = trim(UmbrellaRelativePath::from($directory, $this->getContext()->getBaseDirectory()));
 
 			if (UmbrellaDirectoryExclusion::isExcluded($dirnameForFilepath, $directoriesExcluded)) {
 				return false;

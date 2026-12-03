@@ -48,7 +48,7 @@ if (!class_exists('UmbrellaScanBackup', false)):
             }
 
             $directoriesExcluded = $this->context->getDirectoriesExcluded();
-            $dirnameForFilepath = trim(str_replace($this->context->getBaseDirectory(), '', $directory));
+            $dirnameForFilepath = trim(UmbrellaRelativePath::from($directory, $this->context->getBaseDirectory()));
 
             if (UmbrellaDirectoryExclusion::isExcluded($dirnameForFilepath, $directoriesExcluded)) {
                 return false;
@@ -348,7 +348,7 @@ if (!class_exists('UmbrellaScanBackup', false)):
                     }
 
                     $filePath = $fileInfo->getPathname();
-                    $relativePath = str_replace($this->context->getBaseDirectory(), '', $filePath);
+                    $relativePath = UmbrellaRelativePath::from($filePath, $this->context->getBaseDirectory());
 
                     $lineNumber++;
 
@@ -445,7 +445,7 @@ if (!class_exists('UmbrellaScanBackup', false)):
             }
 
             // Reject excluded directories
-            $relativePath = str_replace($this->context->getBaseDirectory(), '', $fullPath);
+            $relativePath = UmbrellaRelativePath::from($fullPath, $this->context->getBaseDirectory());
             $excludedDirectories = $this->context->getDirectoriesExcluded();
             if (UmbrellaDirectoryExclusion::isExcluded($relativePath, $excludedDirectories)) {
                 return false;

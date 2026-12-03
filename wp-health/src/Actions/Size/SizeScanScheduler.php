@@ -33,7 +33,8 @@ class SizeScanScheduler implements ExecuteHooks, DeactivationHook
             time() + mt_rand(0, self::MAX_START_DELAY_SECONDS),
             self::ACTION_HOOK,
             [],
-            self::GROUP
+            self::GROUP,
+            true
         );
     }
 
@@ -54,7 +55,7 @@ class SizeScanScheduler implements ExecuteHooks, DeactivationHook
             return;
         }
 
-        as_unschedule_all_actions(self::ACTION_HOOK, [], self::GROUP);
+        as_unschedule_all_actions(self::ACTION_HOOK);
     }
 
     public function deactivate()

@@ -5,7 +5,7 @@ Tags: monitoring, backups, backup, restore, update
 Requires at least: 5.8
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: v2.28.1
+Stable tag: v3.0.0
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -54,7 +54,7 @@ Routine maintenance keeps WordPress sites secure, updated, and optimized. WP Umb
 
 = How does WP Umbrella handle backups? =
 
-WPumbrella offers GDPR-compliant backups on Google Cloud servers in Europe. Our GDPR backup system store your backups during 50 days. Our GDPR backups are incremental and the backup encrypted.
+WP Umbrella offers GDPR-compliant backups, stored on our own European infrastructure. Backups are incremental, encrypted and kept for 50 days.
 
 = How can I bulk update WordPress ? =
 
@@ -81,6 +81,45 @@ WP Umbrella is faster, and more reliable than alternatives like ManageWP, MainWP
 You can report security bugs through the Patchstack Vulnerability Disclosure Program. The Patchstack team helps validate, triage and handle any security vulnerabilities. [Report a security vulnerability.]( https://patchstack.com/database/vdp/dc85fd1d-7634-4195-bc42-b2f50c1aaf5b )
 
 == Changelog ==
+
+= 3.0.0 (12-03-2026) =
+- New: a redesigned settings page, with clearer messages when something prevents the connection.
+- New: connect your site in one click with the "Connect with WP Umbrella" button.
+- New: on a local site, the plugin explains how to connect it once it is online.
+- New: when a site needs to be reconnected, you can reconnect it in place and keep its history.
+- New: white label now covers wp-admin, with your agency name, your support email and a settings page address of your choice.
+- New: with white label, choose which users can open the plugin settings page, and hide the Site settings block.
+- New: WordPress core updates managed by your host are detected and shown in your dashboard, and you can still update a site yourself.
+- New: deleting a site from WP Umbrella now removes the plugin from that site cleanly.
+- New: more details on hidden administrator accounts, and the option to suspend one.
+- New: install a theme from a zip file, and get warned when a child theme is missing its parent.
+- Improved: groundwork for upcoming WP Umbrella features.
+- Improved: lighter backups for sites using Wordfence.
+- Improved: a more reliable connection between your site and WP Umbrella.
+- Improved: a simpler settings page for connected sites, with your contact details and site settings side by side.
+- Improved: the site settings switches ask for confirmation before saving.
+- Improved: clearer messages when an account cannot be created from the plugin.
+- Improved: a white labelled site keeps its agency details even when the connection is interrupted.
+- Improved: the settings page shows what is active on the site: backups, updates, security and monitoring.
+- Improved: a lighter plugin, with fonts and images included instead of loaded from outside.
+- Improved: the Super Page Cache cache is now cleared after an update.
+- Improved: clearing the cache now also refreshes Divi's CSS files, so a page keeps its styles after an update.
+- Improved: background tasks run more reliably on recent WordPress versions.
+- Changed: the connection to WP Umbrella is now always secured. If your server cannot support it, the settings page tells you what to ask your host.
+- Fixed: scheduled tasks could be duplicated on some sites.
+- Fixed: some security headers could be sent twice on Apache servers.
+- Fixed: the site data refresh on sites using Complianz.
+- Fixed: 1-Click Login now always opens the session of the requested user, and explains when it is not available on a multisite subsite.
+- Fixed: compatibility with Defender, SecuPress and Perfmatters.
+- Fixed: backups of sites installed at the root of the server.
+- Fixed: actions could fail on sites where another plugin makes internal requests.
+- Fixed: safe updates of large plugins could time out.
+- Fixed: PHP warnings on some Kinsta sites.
+- Fixed: backups of large databases could time out.
+- Fixed: connecting sites protected by a password, or whose address had changed.
+- Fixed: the license status of some premium plugins was not read correctly.
+- Fixed: the xCloud cache was not cleared after an update.
+- Fixed: updates made directly in WordPress were not all reported to your dashboard.
 
 = 2.28.1 (10-30-2026) =
 - Changed: application passwords keep working for your integrations while two-factor is required for administrators.

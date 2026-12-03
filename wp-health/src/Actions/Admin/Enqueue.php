@@ -22,11 +22,7 @@ class Enqueue implements ExecuteHooksBackend
             return $classes;
         }
 
-        $pages = [
-            'wp-umbrella-settings' => true,
-        ];
-
-        if (isset($pages[$_GET['page']])) {
+        if ($_GET['page'] === wp_umbrella_get_service('SettingsPage')->getSlug()) {
             $classes .= ' wp-umbrella-styles ';
         }
         return $classes;
@@ -34,14 +30,13 @@ class Enqueue implements ExecuteHooksBackend
 
     public function adminEnqueueCSS($page)
     {
-        if (!in_array($page, ['settings_page_wp-umbrella-settings'], true) && false === strpos($page, 'wp-umbrella')) {
+        if ($page !== wp_umbrella_get_service('SettingsPage')->getHookSuffix() && false === strpos($page, 'wp-umbrella')) {
             return;
         }
 
         $version = WP_UMBRELLA_DEBUG ? md5(time()) : WP_UMBRELLA_VERSION;
 
         wp_enqueue_style('wp-umbrella-tw', WP_UMBRELLA_URL_DIST . '/style.css', [], $version);
-        wp_enqueue_style('wp-umbrella-sweetalert', WP_UMBRELLA_DIRURL . 'app/styles/sweetalert.css', [], $version);
     }
 
     /**
@@ -51,12 +46,11 @@ class Enqueue implements ExecuteHooksBackend
      */
     public function adminEnqueueScripts($page)
     {
-        if (!in_array($page, ['settings_page_wp-umbrella-settings'], true) && false === strpos($page, 'wp-umbrella')) {
+        if ($page !== wp_umbrella_get_service('SettingsPage')->getHookSuffix() && false === strpos($page, 'wp-umbrella')) {
             return;
         }
         $version = WP_UMBRELLA_DEBUG ? md5(time()) : WP_UMBRELLA_VERSION;
 
-        wp_register_script('wp-umbrella-sweetalert', WP_UMBRELLA_DIRURL . 'app/javascripts/sweetalert.js', [], $version, true);
-        wp_enqueue_script('wp-umbrella-sweetalert');
+        wp_enqueue_script('wp-umbrella-settings', WP_UMBRELLA_DIRURL . 'app/javascripts/settings.js', [], $version, true);
     }
 }

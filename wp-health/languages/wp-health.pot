@@ -187,10 +187,6 @@ msgstr ""
 msgid "Now go to WP Umbrella’s application to make the most of our features (automatic backups, uptime monitoring, safe update, php error monitoring, maintenance report, etc).  You can white label the plugin at any moment!"
 msgstr ""
 
-#: templates/admin/components/connected.php:9
-msgid "Great!"
-msgstr ""
-
 #: templates/admin/components/connected.php:10
 msgid "Your settings have been updated."
 msgstr ""
@@ -201,24 +197,8 @@ msgstr ""
 msgid "Close"
 msgstr ""
 
-#: templates/admin/components/connected.php:30
-msgid "Email Support"
-msgstr ""
-
-#: templates/admin/components/connected.php:43
-msgid "Company details"
-msgstr ""
-
-#: templates/admin/components/connected.php:86
-msgid "Enable Error Monitoring"
-msgstr ""
-
 #: templates/admin/components/connected.php:88
 msgid "What information will we collect?"
-msgstr ""
-
-#: templates/admin/components/connected.php:122
-msgid "Enable 1-Click Access"
 msgstr ""
 
 #: templates/admin/components/connected.php:124
@@ -241,27 +221,9 @@ msgstr ""
 msgid "Please check that you do not already have an account."
 msgstr ""
 
-#: templates/admin/components/forms/register.php:7
-#: templates/admin/components/forms/validate-api-key.php:116
-msgid "Great, Your website is connected!"
-msgstr ""
-
-#: templates/admin/components/forms/register.php:8
-#: templates/admin/components/forms/validate-api-key.php:117
-msgid "Head to your dashboard to manage your WordPress sites more efficiently and start exploring the features that WP Umbrella has to offer. 🙂"
-msgstr ""
-
 #: templates/admin/components/forms/register.php:9
 #: templates/admin/components/forms/validate-api-key.php:118
 msgid "Go to the Dashboard"
-msgstr ""
-
-#: templates/admin/components/forms/register.php:15
-msgid "Create an account to get your API Key - It's free !"
-msgstr ""
-
-#: templates/admin/components/forms/register.php:18
-msgid "Start your 14-day free trial"
 msgstr ""
 
 #: templates/admin/components/forms/register.php:24
@@ -304,10 +266,6 @@ msgstr ""
 
 #: templates/admin/components/forms/register.php:52
 msgid "WP Umbrella's Terms of Service"
-msgstr ""
-
-#: templates/admin/components/forms/register.php:83
-msgid "Register"
 msgstr ""
 
 #: templates/admin/components/forms/validate-api-key.php:17
@@ -432,12 +390,6 @@ msgstr ""
 msgid "Navigate to the file shown above and either fix it or rename it (for example, append %1$s.disabled%2$s to the filename) to disable it."
 msgstr ""
 
-#. translators: %1$s is an opening HTML tag, %2$s is the matching closing tag.
-#: templates/admin/components/forms/validate-api-key.php:66
-#, php-format
-msgid "Reload your WordPress admin to confirm the error is gone, then click %1$sValidate%2$s again here."
-msgstr ""
-
 #. translators: %1$s is an opening link tag to the support mailbox, %2$s is the closing link tag.
 #: templates/admin/components/forms/validate-api-key.php:75
 #, php-format
@@ -510,30 +462,8 @@ msgstr ""
 msgid "HTTP Auth Password"
 msgstr ""
 
-#: templates/admin/components/forms/validate-api-key.php:256
-msgid "Your API Key"
-msgstr ""
-
-#: templates/admin/components/forms/validate-api-key.php:279
-msgid "My API KEY"
-msgstr ""
-
-#. translators: %1$s is an opening HTML tag, %2$s is the matching closing tag.
-#: templates/admin/components/forms/validate-api-key.php:293
-#, php-format
-msgid "%1$sYour API key is valid!%2$s Click on Save. At the time of saving, we'll need to check communication with your site for security reasons."
-msgstr ""
-
-#: templates/admin/components/forms/validate-api-key.php:297
-msgid "Choose a workspace"
-msgstr ""
-
 #: templates/admin/components/forms/validate-api-key.php:302
 msgid "Please, select a workspace"
-msgstr ""
-
-#: templates/admin/components/forms/validate-api-key.php:305
-msgid "Choose the workspace to which you wish to link your site."
 msgstr ""
 
 #: templates/admin/components/forms/validate-api-key.php:334
@@ -550,24 +480,6 @@ msgstr ""
 
 #: templates/admin/components/no-configuration.php:27
 msgid "Documentation"
-msgstr ""
-
-#: templates/admin/components/no-configuration.php:37
-msgid "Thousands of agencies use WP Umbrella to manage multiple WordPress sites from a single place, save considerable time and effectively demonstrate their work value to clients."
-msgstr ""
-
-#: templates/admin/components/no-configuration.php:45
-msgid "You already have an account ? Add your API KEY"
-msgstr ""
-
-#: templates/admin/components/no-configuration.php:52
-msgid "Log into your account in our app"
-msgstr ""
-
-#. translators: %s is a link labelled "Log into your account in our app".
-#: templates/admin/components/no-configuration.php:57
-#, php-format
-msgid "%s to locate your API key."
 msgstr ""
 
 #. translators: 1 HTML Tag, 2 HTML Tag
@@ -680,6 +592,7 @@ msgid "The credentials were not regenerated. On a WordPress network, only a netw
 msgstr ""
 
 #: templates/admin/pages/_support.php:170
+#: templates/admin/pages/settings.php:37
 msgid "Settings"
 msgstr ""
 
@@ -1166,4 +1079,652 @@ msgstr ""
 
 #: templates/two-factor/setup.php:39
 msgid "Confirm and continue"
+msgstr ""
+
+#: templates/admin/components/connected.php:96
+msgid "Every hour"
+msgstr ""
+
+#: templates/admin/components/connected.php:99
+msgid "Twice a day"
+msgstr ""
+
+#: templates/admin/components/connected.php:103
+msgid "Daily"
+msgstr ""
+
+#. translators: %s is a time of day, for example 02:00.
+#: templates/admin/components/connected.php:103
+#, php-format
+msgid "Daily at %s"
+msgstr ""
+
+#: templates/admin/components/connected.php:107
+msgid "Weekly"
+msgstr ""
+
+#. translators: %s is a time of day, for example 02:00.
+#: templates/admin/components/connected.php:107
+#, php-format
+msgid "Weekly at %s"
+msgstr ""
+
+#: templates/admin/components/connected.php:111
+msgid "Monthly"
+msgstr ""
+
+#. translators: %s is a time of day, for example 02:00.
+#: templates/admin/components/connected.php:111
+#, php-format
+msgid "Monthly at %s"
+msgstr ""
+
+#. translators: %1$s is the backup schedule, for example "Daily at 02:00", %2$d is a number of days.
+#: templates/admin/components/connected.php:118
+#, php-format
+msgid "%1$s, kept %2$d day"
+msgid_plural "%1$s, kept %2$d days"
+msgstr[0] ""
+msgstr[1] ""
+
+#. translators: %d is a number of days.
+#: templates/admin/components/connected.php:120
+#, php-format
+msgid "Kept %d day"
+msgid_plural "Kept %d days"
+msgstr[0] ""
+msgstr[1] ""
+
+#: templates/admin/components/connected.php:122
+#: templates/admin/components/no-configuration.php:30
+msgid "Backups"
+msgstr ""
+
+#: templates/admin/components/connected.php:126
+#, php-format
+msgid "Managed by %s"
+msgstr ""
+
+#. translators: %s is the name of the agency that maintains the site.
+#: templates/admin/components/connected.php:126
+#: templates/admin/components/no-configuration.php:24
+msgid "Updates"
+msgstr ""
+
+#: templates/admin/components/connected.php:129
+msgid "Plugins and themes checked for known vulnerabilities"
+msgstr ""
+
+#: templates/admin/components/connected.php:132
+msgid "firewall"
+msgstr ""
+
+#: templates/admin/components/connected.php:135
+msgid "activity log"
+msgstr ""
+
+#: templates/admin/components/connected.php:138
+msgid "hardening"
+msgstr ""
+
+#. translators: %1$s is a sentence, %2$s is a list such as "firewall, activity log and hardening".
+#: templates/admin/components/connected.php:142
+#, php-format
+msgid "%1$s, plus %2$s"
+msgstr ""
+
+#: templates/admin/components/connected.php:144
+#: templates/admin/components/no-configuration.php:18
+msgid "Security"
+msgstr ""
+
+#: templates/admin/components/connected.php:151
+msgid "Monitoring"
+msgstr ""
+
+#. translators: %d is a number of minutes.
+#: templates/admin/components/connected.php:153
+#, php-format
+msgid "Checked every minute"
+msgid_plural "Checked every %d minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: templates/admin/components/connected.php:153
+msgid "Uptime checked around the clock"
+msgstr ""
+
+#: templates/admin/components/connected.php:185
+#: templates/admin/components/connected.php:315
+msgid "Connection lost"
+msgstr ""
+
+#: templates/admin/components/connected.php:195
+msgid "This site needs to be reconnected"
+msgstr ""
+
+#. translators: %s is a date.
+#: templates/admin/components/connected.php:200
+#, php-format
+msgid "Lost on %s."
+msgstr ""
+
+#: templates/admin/components/connected.php:202
+msgid "Backups, updates and monitoring are paused until the site is reconnected."
+msgstr ""
+
+#. translators: %s is the name of the agency that maintains the site.
+#: templates/admin/components/connected.php:207
+#, php-format
+msgid "Paste the API key to reconnect it. If you do not have it, contact %s."
+msgstr ""
+
+#: templates/admin/components/connected.php:217
+msgid "Active on this site"
+msgstr ""
+
+#: templates/admin/components/connected.php:232
+msgid "Paused"
+msgstr ""
+
+#: templates/admin/components/connected.php:234
+msgid "Active"
+msgstr ""
+
+#: templates/admin/components/connected.php:247
+msgid "Need a change on your site?"
+msgstr ""
+
+#: templates/admin/components/connected.php:261
+msgid "Support page"
+msgstr ""
+
+#: templates/admin/components/connected.php:284
+msgid "Site settings"
+msgstr ""
+
+#: templates/admin/components/connected.php:288
+msgid "Error monitoring"
+msgstr ""
+
+#. translators: %s is the name of the agency that maintains the site.
+#: templates/admin/components/connected.php:289
+#, php-format
+msgid "PHP errors are reported to %s"
+msgstr ""
+
+#: templates/admin/components/connected.php:300
+msgid "1-Click access"
+msgstr ""
+
+#. translators: %s is the name of the agency that maintains the site.
+#: templates/admin/components/connected.php:301
+#, php-format
+msgid "%s can log into this admin without a password"
+msgstr ""
+
+#: templates/admin/components/connected.php:313
+msgid "Connection"
+msgstr ""
+
+#. translators: %s is a date.
+#: templates/admin/components/connected.php:315
+#, php-format
+msgid "Lost on %s"
+msgstr ""
+
+#: templates/admin/components/connected.php:317
+msgid "Last check failed, retrying automatically"
+msgstr ""
+
+#: templates/admin/components/connected.php:319
+msgid "Connected with an API key"
+msgstr ""
+
+#: templates/admin/components/connected.php:325
+#: templates/admin/components/forms/validate-api-key.php:42
+msgid "API key"
+msgstr ""
+
+#: templates/admin/components/connected.php:327
+msgid "Change key"
+msgstr ""
+
+#: templates/admin/components/forms/ajax-response.php:8
+msgid "Your site answered with a PHP fatal error instead of a valid response. Fix or disable the plugin or theme that causes it, then try again."
+msgstr ""
+
+#: templates/admin/components/forms/ajax-response.php:9
+msgid "The request was blocked by a firewall or a security plugin on your site. Allow requests to wp-admin/admin-ajax.php from your WordPress admin, then try again."
+msgstr ""
+
+#. translators: %s is the name of the firewall or security plugin, for example Wordfence.
+#: templates/admin/components/forms/ajax-response.php:11
+#, php-format
+msgid "The request was blocked by %s on your site. Allow requests to wp-admin/admin-ajax.php from your WordPress admin, then try again."
+msgstr ""
+
+#: templates/admin/components/forms/ajax-response.php:12
+msgid "Your session has expired. Reload the page and try again."
+msgstr ""
+
+#: templates/admin/components/forms/ajax-response.php:13
+msgid "Your server took too long to answer or failed to process the request. Please try again in a moment."
+msgstr ""
+
+#: templates/admin/components/forms/ajax-response.php:14
+msgid "The request could not reach your site. Check your internet connection and try again."
+msgstr ""
+
+#: templates/admin/components/forms/ajax-response.php:15
+msgid "Your site returned an unexpected response. Please send the excerpt below to WP Umbrella support at support@wp-umbrella.com."
+msgstr ""
+
+#: templates/admin/components/forms/register.php:45
+msgid "Creating your account"
+msgstr ""
+
+#: templates/admin/components/forms/register.php:45
+#: templates/admin/components/forms/register.php:46
+#: templates/admin/components/no-configuration.php:112
+msgid "Start my 14-day free trial"
+msgstr ""
+
+#: templates/admin/components/forms/register.php:50
+msgid "No credit card required"
+msgstr ""
+
+#: templates/admin/components/forms/validate-api-key.php:13
+#: templates/admin/components/no-configuration.php:128
+msgid "Connect this site"
+msgstr ""
+
+#: templates/admin/components/forms/validate-api-key.php:14
+msgid "Connecting"
+msgstr ""
+
+#: templates/admin/components/forms/validate-api-key.php:17
+msgid "Reconnecting"
+msgstr ""
+
+#: templates/admin/components/forms/validate-api-key.php:20
+msgid "Saving"
+msgstr ""
+
+#: templates/admin/components/forms/validate-api-key.php:44
+msgid "Where is my key?"
+msgstr ""
+
+#: templates/admin/components/forms/validate-api-key.php:49
+msgid "Paste your API key"
+msgstr ""
+
+#: templates/admin/components/forms/validate-api-key.php:56
+msgid "Workspace"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:12
+msgid "Sites"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:13
+msgid "Performance, updates and vulnerabilities for every site."
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:15
+msgid "Sites list with performance, updates, vulnerabilities and PHP errors per site"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:19
+msgid "Blocked attacks, malware and vulnerabilities for every site."
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:21
+msgid "Attacks blocked over 30 days, then sites with protection score, vulnerabilities, malware and blocked attacks"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:25
+msgid "Safe updates with visual regression tests, one by one or in bulk."
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:27
+msgid "Safe update options before updating a plugin"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:31
+msgid "Daily backups you can browse and restore in one click."
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:33
+msgid "Backup timeline with success rate and restore options"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:36
+msgid "Uptime"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:37
+msgid "Uptime checks, SSL expiry and a clear incident timeline."
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:39
+msgid "Uptime monitoring with incident timeline"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:42
+msgid "Reports"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:43
+msgid "Maintenance reports in your colors, by email or PDF."
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:45
+msgid "Maintenance report builder with custom colors"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:78
+msgid "This site can't be connected yet"
+msgstr ""
+
+#. translators: %s is the address of this site, for example mysite.local.
+#: templates/admin/components/no-configuration.php:85
+#, php-format
+msgid "WP Umbrella reaches your sites over the internet. %s only runs on your computer."
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:97
+msgid "Put the site online"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:98
+msgid "Staging or production, with this plugin installed."
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:104
+msgid "Connect it from there"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:105
+msgid "Open this page on the online site and paste your API key."
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:115
+msgid "I already have an account"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:120
+msgid "This site is not local"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:137
+msgid "or create an account"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:146
+msgid "Back to local mode"
+msgstr ""
+
+#. translators: %1$s and %2$s wrap the highlighted end of the sentence.
+#: templates/admin/components/no-configuration.php:172
+#, php-format
+msgid "Every site you maintain, %1$son one screen%2$s"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:180
+msgid "Updates, backups, uptime, security and reports for all your clients."
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:185
+msgid "Product screens"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:194
+msgid "Previous screen"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:195
+msgid "Next screen"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:217
+msgid "G2 reviews"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:222
+msgid "WordPress repository"
+msgstr ""
+
+#: templates/admin/components/no-configuration.php:226
+msgid "See all features"
+msgstr ""
+
+#: templates/admin/components/settings-config.php:21
+msgid "Reload the page"
+msgstr ""
+
+#: templates/admin/components/settings-config.php:24
+msgid "Your settings could not be saved. Please try again."
+msgstr ""
+
+#: templates/admin/components/settings-config.php:25
+msgid "Site reconnected"
+msgstr ""
+
+#: templates/admin/components/settings-config.php:26
+msgid "Connection updated"
+msgstr ""
+
+#: templates/admin/components/settings-config.php:27
+msgid "Checking your API key…"
+msgstr ""
+
+#: templates/admin/components/settings-config.php:28
+msgid "Your API key is valid."
+msgstr ""
+
+#: templates/admin/components/settings-config.php:38
+msgid "The request did not go through"
+msgstr ""
+
+#: templates/admin/components/settings-config.php:39
+msgid "You are not allowed to do this"
+msgstr ""
+
+#: templates/admin/components/settings-config.php:40
+msgid "Ask your network administrator"
+msgstr ""
+
+#: templates/admin/components/settings-config.php:61
+msgid "Try again"
+msgstr ""
+
+#: templates/admin/components/settings-config.php:62
+msgid "Secure connection not verified"
+msgstr ""
+
+#: templates/admin/components/settings-config.php:63
+msgid "Your site could not verify the security certificate of WP Umbrella, so it cannot be moved to another project right now. Your settings have been kept. Please contact our support."
+msgstr ""
+
+#: templates/admin/components/settings-config.php:83
+msgid "Reload your WordPress admin to confirm the error is gone, then connect this site again."
+msgstr ""
+
+#: templates/admin/components/settings-config.php:128
+msgid "Great, your website is connected!"
+msgstr ""
+
+#: templates/admin/components/settings-config.php:129
+msgid "Manage it from your dashboard, with all your sites."
+msgstr ""
+
+#: templates/admin/components/settings-config.php:133
+msgid "Log in to get my API key"
+msgstr ""
+
+#: templates/admin/components/settings-config.php:134
+msgid "Use an API key"
+msgstr ""
+
+#: templates/admin/components/settings-config.php:135
+msgid "Something went wrong while creating your account. Please try again. If the problem persists, contact our support at support@wp-umbrella.com."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "Cancel"
+msgstr ""
+
+#: templates/admin/components/connected.php
+msgid "Saved"
+msgstr ""
+
+#: templates/admin/components/connected.php
+msgid "Turn on error monitoring?"
+msgstr ""
+
+#. translators: %s is the name of the agency that maintains the site.
+#: templates/admin/components/connected.php
+#, php-format
+msgid "PHP errors raised on this site will be reported to %s, so problems can be spotted and fixed before your visitors notice them."
+msgstr ""
+
+#: templates/admin/components/connected.php
+msgid "Turn on"
+msgstr ""
+
+#: templates/admin/components/connected.php
+msgid "Turn off error monitoring?"
+msgstr ""
+
+#. translators: %s is the name of the agency that maintains the site.
+#: templates/admin/components/connected.php
+#, php-format
+msgid "%s will no longer be told about PHP errors on this site, so a problem may go unnoticed until someone reports it."
+msgstr ""
+
+#: templates/admin/components/connected.php
+msgid "Turn on 1-Click access?"
+msgstr ""
+
+#. translators: %s is the name of the agency that maintains the site.
+#: templates/admin/components/connected.php
+#, php-format
+msgid "%s will be able to open this WordPress admin from their dashboard in one click, without typing a password."
+msgstr ""
+
+#: templates/admin/components/connected.php
+msgid "Turn off 1-Click access?"
+msgstr ""
+
+#. translators: %s is the name of the agency that maintains the site.
+#: templates/admin/components/connected.php
+#, php-format
+msgid "%s will need a username and password to log into this WordPress admin."
+msgstr ""
+
+#: templates/admin/components/forms/connect-with-umbrella.php
+msgid "Connect with WP Umbrella"
+msgstr ""
+
+#: templates/admin/components/forms/connect-with-umbrella.php
+msgid "Opening WP Umbrella"
+msgstr ""
+
+#: templates/admin/components/forms/connect-with-umbrella.php
+msgid "Use an API key instead"
+msgstr ""
+
+#: templates/admin/components/forms/connect-with-umbrella.php
+#: templates/admin/components/settings-config.php
+msgid "This site is protected by a password (HTTP authentication). Enter it so WP Umbrella can reach the site."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "The connection was not completed"
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "Connection cancelled. Nothing was changed on this site."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "This approval expired. Click Connect with WP Umbrella to try again."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "This connection link is no longer valid. Start again from this page."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "This workspace has reached its site limit. Upgrade your plan or pick another workspace."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "This workspace's trial has ended. Its owner needs to choose a plan before adding sites."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "This approval was given for another address. Start again from this page."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "You no longer have access to this workspace. Ask its owner to invite you again."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "Too many attempts. Wait a few minutes, then try again."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "The connection could not be completed. Try again, or use an API key instead."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "WP Umbrella cannot store the HTTP authentication password securely on this site. Use an API key instead."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "Too many sign-up attempts. Wait a few minutes, then try again."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "This email address cannot be used to create an account. Please use your work or personal email address."
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "This site's address cannot be reached from the internet, so it cannot be added to WP Umbrella. Check the WordPress Address and Site Address in Settings > General."
+msgstr ""
+
+#: src/Actions/EnforceSuspendedUser.php
+msgid "This account has been suspended."
+msgstr ""
+
+#: src/Actions/WhiteLabelCoreScreens.php
+msgid "Plugin not found."
+msgstr ""
+
+#: src/Controller/Login.php
+msgid "1-Click Login needs a user with the Administrator role on this site. On a multisite, Network Super Admins are not accepted on subsites: add your user as Administrator of this site, then try again."
+msgstr ""
+
+#: src/Controller/Login.php
+msgid "1-Click Login unavailable"
+msgstr ""
+
+#: src/Services/ActionScheduler/StoreRetrocompatibility.php
+msgid "Invalid value for select or count parameter. Cannot query actions."
+msgstr ""
+
+#: src/Services/Manage/ManagePlugin.php
+#, php-format
+msgid "Plugin %s not exist"
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "Secure connection could not be verified"
+msgstr ""
+
+#: templates/admin/components/settings-config.php
+msgid "Your server could not verify the security certificate of WP Umbrella, so the connection was stopped to keep your site safe. This usually means the list of trusted certificates or the OpenSSL version on your server is out of date. Ask your host to update them, then try again. If it keeps happening, contact our support."
 msgstr ""

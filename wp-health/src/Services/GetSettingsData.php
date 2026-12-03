@@ -52,7 +52,9 @@ class GetSettingsData
             'user' => $owner,
             'allow_tracking' => $allowTracking && !empty($allowTracking) ? true : false,
             'allow_one_click_access' => !$disallowOneClickAccess || empty($disallowOneClickAccess) ? true : false,
-            'white_label' => $whiteLabel
+            'white_label' => $whiteLabel,
+            'connection' => wp_umbrella_get_service('ConnectionState')->getData(true),
+            'local' => wp_umbrella_get_service('LocalSite')->getData(),
         ];
 
         return $this->data;

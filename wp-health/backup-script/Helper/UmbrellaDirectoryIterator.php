@@ -45,7 +45,7 @@ if (!class_exists('ReadableRecursiveFilterIterator', false)) {
 				return false;
 			}
 
-			$relativePath = str_replace($this->baseDirectory, '', $pathname);
+			$relativePath = UmbrellaRelativePath::from($pathname, $this->baseDirectory);
 			if (empty($relativePath)) {
 				return false;
 			}

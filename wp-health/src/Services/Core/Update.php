@@ -24,6 +24,10 @@ class Update extends BaseManageUpdate
     {
         $responses = $offers->responses();
 
+        if (empty($responses) && ($managedByHost = $this->managedByHost())) {
+            return $managedByHost;
+        }
+
         if ($target !== null) {
             wp_umbrella_debug_log("Core update: version {$target} is not offered to this site");
 
@@ -58,6 +62,23 @@ class Update extends BaseManageUpdate
         return [
             'status' => 'error',
             'code' => 'update_unavailable',
+        ];
+    }
+
+    protected function managedByHost()
+    {
+        $managedBy = wp_umbrella_get_service('CoreHostManagedUpdates')->detect();
+
+        if ($managedBy === null) {
+            return null;
+        }
+
+        wp_umbrella_debug_log("Core update: offers unavailable, managed by {$managedBy['host']}");
+
+        return [
+            'status' => 'error',
+            'code' => 'core_update_managed_by_host',
+            'host' => $managedBy['host'],
         ];
     }
 
@@ -167,6 +188,10 @@ class Update extends BaseManageUpdate
 
             if ($updateData === null) {
                 if (!$offers->responses()) {
+                    if ($managedByHost = $this->managedByHost()) {
+                        return $managedByHost;
+                    }
+
                     return [
                         'status' => 'error',
                         'code' => 'no_updates',

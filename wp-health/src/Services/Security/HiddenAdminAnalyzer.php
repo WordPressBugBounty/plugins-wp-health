@@ -1,6 +1,8 @@
 <?php
 namespace WPUmbrella\Services\Security;
 
+use WPUmbrella\Services\Manage\ManageUser;
+
 if (!defined('ABSPATH')) {
     exit;
 }
@@ -83,12 +85,10 @@ class HiddenAdminAnalyzer
         $conditions = [
             'meta_value LIKE %s',
             'CAST(meta_value AS BINARY) LIKE %s',
-            'CAST(meta_value AS BINARY) LIKE %s',
         ];
         $needles = [
             '%' . $wpdb->esc_like('"administrator"') . '%',
-            '%' . $wpdb->esc_like('{S:') . '%',
-            '%' . $wpdb->esc_like(';S:') . '%',
+            '%' . $wpdb->esc_like('S:') . '%',
         ];
 
         foreach (self::CRITICAL_CAPABILITIES as $capability) {
@@ -120,6 +120,7 @@ class HiddenAdminAnalyzer
 
         $orphanIds = [];
         $hiddenIds = [];
+        $hiddenAdmins = [];
 
         foreach ($rawIds as $rawId) {
             $id = (int) $rawId;
@@ -146,6 +147,7 @@ class HiddenAdminAnalyzer
             }
 
             $hiddenIds[] = $id;
+            $hiddenAdmins[] = $this->describeHiddenAdmin($user);
         }
 
         $auditedUserIds = array_values(
@@ -156,6 +158,7 @@ class HiddenAdminAnalyzer
             'administrators' => $administrators,
             'orphan_capability_user_ids' => array_values(array_unique($orphanIds)),
             'hidden_admin_user_ids' => array_values(array_unique($hiddenIds)),
+            'hidden_admins' => $hiddenAdmins,
             'application_passwords' => $this->collectApplicationPasswords($auditedUserIds),
             'application_passwords_available' => $this->areApplicationPasswordsAvailable(),
             'provenance_suspects' => $this->collectProvenanceSuspects($auditedUserIds),
@@ -350,6 +353,35 @@ class HiddenAdminAnalyzer
 
     /**
      * @param \WP_User $user
+     * @return array
+     */
+    protected function describeHiddenAdmin($user)
+    {
+        $roles = array_values(array_map('strval', (array) $user->roles));
+        $capabilities = isset($user->caps) && is_array($user->caps) ? $user->caps : [];
+        $critical = $this->criticalCapabilitiesOf($capabilities);
+
+        if (in_array('administrator', $roles, true)) {
+            array_unshift($critical, 'administrator');
+        }
+
+        $registered = isset($user->user_registered) && is_string($user->user_registered) && $user->user_registered !== ''
+            ? $user->user_registered
+            : null;
+
+        return [
+            'user_id' => (int) $user->ID,
+            'user_login' => (string) $user->user_login,
+            'user_email' => (string) $user->user_email,
+            'roles' => $roles,
+            'critical_capabilities' => $critical,
+            'user_registered' => $registered,
+            'suspended' => (bool) get_user_meta((int) $user->ID, ManageUser::META_KEY, true),
+        ];
+    }
+
+    /**
+     * @param \WP_User $user
      * @return bool
      */
     protected function holdsCriticalCapabilityDirectly($user)
@@ -501,7 +533,7 @@ class HiddenAdminAnalyzer
             return false;
         }
 
-        if (preg_match('/[{;]S:\d+:"/', $serialized) === 1) {
+        if (preg_match('/S:\d+:"/', $serialized) === 1) {
             return true;
         }
 

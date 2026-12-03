@@ -1,6 +1,8 @@
 <?php
 namespace WPUmbrella\Services\Manage;
 
+use WPUmbrella\Services\Security\HiddenAdminAnalyzer;
+
 if (!defined('ABSPATH')) {
     exit;
 }
@@ -80,6 +82,147 @@ class ManageUser
         }
 
         delete_user_meta($userId, self::META_KEY);
+
+        return [
+            'status' => 'success',
+            'code' => 'success',
+        ];
+    }
+
+    public function create($userLogin, $userEmail, $role, $firstName = '', $lastName = '')
+    {
+        if (!wp_roles()->is_role($role)) {
+            return [
+                'status' => 'error',
+                'code' => 'invalid_role',
+            ];
+        }
+
+        if (!\wp_umbrella_get_service('Option')->canOneClickAccess() && $this->roleHasAdministratorCapability($role)) {
+            return [
+                'status' => 'error',
+                'code' => 'one_click_access_disabled',
+            ];
+        }
+
+        if (!validate_username($userLogin)) {
+            return [
+                'status' => 'error',
+                'code' => 'invalid_user_login',
+            ];
+        }
+
+        if (!is_email($userEmail)) {
+            return [
+                'status' => 'error',
+                'code' => 'invalid_user_email',
+            ];
+        }
+
+        if (username_exists($userLogin)) {
+            return [
+                'status' => 'error',
+                'code' => 'existing_user_login',
+            ];
+        }
+
+        if (email_exists($userEmail)) {
+            return [
+                'status' => 'error',
+                'code' => 'existing_user_email',
+            ];
+        }
+
+        $password = wp_generate_password(24, true, false);
+
+        $userId = wp_insert_user([
+            'user_login' => $userLogin,
+            'user_email' => $userEmail,
+            'user_pass' => $password,
+            'role' => $role,
+            'first_name' => $firstName,
+            'last_name' => $lastName,
+        ]);
+
+        if (is_wp_error($userId)) {
+            return [
+                'status' => 'error',
+                'code' => 'create_failed',
+            ];
+        }
+
+        if (is_multisite()) {
+            add_user_to_blog(get_current_blog_id(), $userId, $role);
+        }
+
+        $user = $this->formatUser(get_userdata($userId));
+
+        return [
+            'status' => 'success',
+            'code' => 'success',
+            'user' => $user,
+            'password' => $password,
+        ];
+    }
+
+    public function delete($userId, $reassignTo)
+    {
+        $userId = (int) $userId;
+        $reassignTo = (int) $reassignTo;
+
+        $user = get_userdata($userId);
+
+        if (!$user) {
+            return [
+                'status' => 'error',
+                'code' => 'user_not_exist',
+            ];
+        }
+
+        if ($userId === get_current_user_id()) {
+            return [
+                'status' => 'error',
+                'code' => 'cannot_delete_current_user',
+            ];
+        }
+
+        $refusal = $this->networkRefusal($userId);
+
+        if ($refusal !== null) {
+            return $refusal;
+        }
+
+        if ($reassignTo === $userId) {
+            return [
+                'status' => 'error',
+                'code' => 'reassign_same_user',
+            ];
+        }
+
+        if (!get_userdata($reassignTo) || (is_multisite() && !is_user_member_of_blog($reassignTo, get_current_blog_id()))) {
+            return [
+                'status' => 'error',
+                'code' => 'reassign_user_not_exist',
+            ];
+        }
+
+        if ($this->isLastAdministrator($user)) {
+            return [
+                'status' => 'error',
+                'code' => 'cannot_delete_last_administrator',
+            ];
+        }
+
+        if (!function_exists('wp_delete_user')) {
+            require_once ABSPATH . 'wp-admin/includes/user.php';
+        }
+
+        if (!wp_delete_user($userId, $reassignTo)) {
+            return [
+                'status' => 'error',
+                'code' => 'delete_failed',
+            ];
+        }
 
         return [
             'status' => 'success',
@@ -171,16 +314,46 @@ class ManageUser
         return null;
     }
 
+    protected function roleHasAdministratorCapability($role)
+    {
+        $roleObject = get_role($role);
+
+        if (!$roleObject) {
+            return false;
+        }
+
+        foreach (HiddenAdminAnalyzer::CRITICAL_CAPABILITIES as $capability) {
+            if (!empty($roleObject->capabilities[$capability])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function formatUser($user)
+    {
+        return [
+            'id' => (int) $user->ID,
+            'user_login' => $user->user_login,
+            'user_email' => $user->user_email,
+            'display_name' => $user->display_name,
+            'user_registered' => $user->user_registered,
+            'roles' => array_values((array) $user->roles),
+        ];
+    }
+
     protected function isLastAdministrator($user)
     {
         if (!in_array('administrator', (array) $user->roles, true)) {
             return false;
         }
 
-        $admins = get_users([
+        $otherAdmins = get_users([
             'role' => 'administrator',
             'fields' => 'ID',
-            'number' => 2,
+            'number' => 1,
+            'exclude' => [(int) $user->ID],
             'meta_query' => [
                 [
                     'key' => self::META_KEY,
@@ -189,6 +362,6 @@ class ManageUser
             ],
         ]);
 
-        return count($admins) <= 1;
+        return count($otherAdmins) === 0;
     }
 }

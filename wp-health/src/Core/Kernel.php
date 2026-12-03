@@ -37,6 +37,8 @@ abstract class Kernel
 
     protected static $apiLoad = false;
 
+    protected static $adminEnvironment = false;
+
     protected static $elevatedAction = null;
 
     protected static $data = ['slug' => null, 'main_file' => null, 'file' => null, 'root' => ''];
@@ -74,7 +76,9 @@ abstract class Kernel
             case 'plugins_loaded':
                 if (self::$universalProcess && self::$universalProcess['load']) {
                     self::buildActionScheduler();
-                    wp_umbrella_get_service('RequestSettings')->buildRequestSettings();
+                    if (self::$adminEnvironment) {
+                        wp_umbrella_get_service('RequestSettings')->buildRequestSettings();
+                    }
                 }
 
                 load_plugin_textdomain('wp-health', false, WP_UMBRELLA_LANGUAGES);
@@ -213,6 +217,21 @@ abstract class Kernel
         return self::getAuthorizationTier($request) !== null;
     }
 
+    /**
+     * Authorize only requests aimed at one of our routes. Checking the Bearer
+     * token of any other request (a payment webhook, a third-party API call)
+     * hashes it while mu-plugins load, which pulls in pluggable.php and keeps
+     * SMTP plugins from replacing wp_mail() for that request.
+     */
+    public static function getRouteAuthorizationTier(UmbrellaRequest $request, array $controllers)
+    {
+        if (!$request->requestedRoutesMatchAction() || !array_key_exists($request->getAction(), $controllers)) {
+            return null;
+        }
+
+        return self::getAuthorizationTier($request);
+    }
+
     public static function canSetupAdmin(UmbrellaRequest $request)
     {
         if (!$request->requestedRoutesMatchAction() || !self::isElevationEntryPoint()) {
@@ -260,6 +279,61 @@ abstract class Kernel
      *
      * @return mixed
      */
+    /**
+     * @param mixed $result
+     * @param mixed $server
+     * @param mixed $restRequest
+     *
+     * @return mixed
+     */
+    public static function dispatchLoginFirst($result, $server, $restRequest)
+    {
+        if ($result !== null || !is_object($restRequest)) {
+            return $result;
+        }
+
+        if (strtoupper((string) $restRequest->get_method()) !== 'POST') {
+            return $result;
+        }
+
+        if (untrailingslashit((string) $restRequest->get_route()) !== UmbrellaRequest::REST_NAMESPACE . '/v1/login') {
+            return $result;
+        }
+
+        $controller = static::createLoginController();
+        if ($controller === null || !$controller->permissionApi($restRequest)) {
+            return $result;
+        }
+
+        return $controller->postApi($restRequest);
+    }
+
+    /**
+     * @return \WPUmbrella\Core\Models\AbstractController|null
+     */
+    protected static function createLoginController()
+    {
+        $controllers = Controllers::getControllers();
+        if (!isset($controllers['/v1/login']['methods'][0]['class'])) {
+            return null;
+        }
+
+        $item = $controllers['/v1/login'];
+        $data = $item['methods'][0];
+        $class = $data['class'];
+        if (!class_exists($class)) {
+            return null;
+        }
+
+        $options = isset($data['options']) ? $data['options'] : [];
+        $options['from'] = ControllerHelper::API;
+        $options['route'] = $item['route'];
+        $options['method'] = $data['method'];
+        $options['version'] = isset($item['version']) ? $item['version'] : 'v1';
+
+        return new $class($options);
+    }
+
     public static function guardRestDispatch($result, $server, $restRequest)
     {
         if (self::$elevatedAction === null) {
@@ -270,9 +344,18 @@ abstract class Kernel
             return $result;
         }
 
+        if (!static::isServingRestRequest()) {
+            return new \WP_Error('not_authorized', 'not_authorized', ['status' => 403]);
+        }
+
         self::dropElevatedIdentity();
 
         return new \WP_Error('not_authorized', 'not_authorized', ['status' => 403]);
+    }
+
+    protected static function isServingRestRequest()
+    {
+        return defined('REST_REQUEST') && REST_REQUEST;
     }
 
     public static function dropElevatedIdentity()
@@ -296,9 +379,25 @@ abstract class Kernel
         }
     }
 
+    protected static function canLoadLoginUser($tier, $action)
+    {
+        return $action === '/v1/login'
+            && self::isElevationEntryPoint()
+            && in_array($tier, [self::TIER_SIGNATURE, self::TIER_LOGIN_SIGNATURE, self::TIER_SECRET_TOKEN], true);
+    }
+
+    protected static function canBuildAdminEnvironment($canSetupAdmin, $tier, $action)
+    {
+        return $canSetupAdmin || self::canLoadLoginUser($tier, $action);
+    }
+
     protected static function canSetupAdminForTier($tier, $action)
     {
         if ($tier === null) {
+            return false;
+        }
+
+        if ($action === '/v1/login') {
             return false;
         }
 
@@ -492,18 +591,29 @@ abstract class Kernel
         return false;
     }
 
-    protected static function buildActionScheduler()
+    /**
+     * Action Scheduler 4.x calls core functions missing before WordPress 6.5 and
+     * declares 6.9 as its minimum. Older sites keep the 3.x copy.
+     */
+    public static function getActionSchedulerDirectory()
     {
-        if (function_exists('action_scheduler_initialize_3_dot_3_dot_0')) {
-            action_scheduler_initialize_3_dot_3_dot_0();
-            \ActionScheduler_Versions::initialize_latest_version();
+        $wpVersion = isset($GLOBALS['wp_version']) ? $GLOBALS['wp_version'] : '0';
+
+        if (version_compare($wpVersion, '6.9', '>=')) {
+            return WP_UMBRELLA_DIR . '/thirds/action-scheduler';
         }
 
+        return WP_UMBRELLA_DIR . '/thirds/action-scheduler-3';
+    }
+
+    protected static function buildActionScheduler()
+    {
         if (!class_exists('ActionScheduler_Store')) {
-            require_once WP_UMBRELLA_DIR . '/thirds/action-scheduler/deprecated/ActionScheduler_Store_Deprecated.php';
-            require_once WP_UMBRELLA_DIR . '/thirds/action-scheduler/classes/abstracts/ActionScheduler_Store.php';
-            require_once WP_UMBRELLA_DIR . '/thirds/action-scheduler/classes/abstracts/ActionScheduler_Abstract_Schema.php';
-            require_once WP_UMBRELLA_DIR . '/thirds/action-scheduler/classes/schema/ActionScheduler_StoreSchema.php';
+            $directory = self::getActionSchedulerDirectory();
+            require_once $directory . '/deprecated/ActionScheduler_Store_Deprecated.php';
+            require_once $directory . '/classes/abstracts/ActionScheduler_Store.php';
+            require_once $directory . '/classes/abstracts/ActionScheduler_Abstract_Schema.php';
+            require_once $directory . '/classes/schema/ActionScheduler_StoreSchema.php';
         }
 
         $tables = [
@@ -553,6 +663,9 @@ abstract class Kernel
             return $data;
         });
 
+        // Compatibility with the "Login URL" option of Perfmatters
+        add_filter('perfmatters_login_url', '__return_false');
+
         // Disable QM
         add_filter('qm/dispatch/html', '__return_false');
         add_filter('qm/dispatch/ajax', '__return_false');
@@ -584,9 +697,37 @@ abstract class Kernel
         }, 1);
     }
 
+    protected static function pluginLoadedWithLoginUser(UmbrellaRequest $request)
+    {
+        add_action('plugins_loaded', function () use ($request) {
+            if (!wp_umbrella_get_service('Option')->canOneClickAccess()) {
+                return;
+            }
+
+            $userId = $request->getParam('user_id');
+            if (!$userId) {
+                return;
+            }
+
+            $user = wp_umbrella_get_service('WordPressContext')->getUserData($userId);
+            if (!$user || !wp_umbrella_get_service('WordPressContext')->canOneClickLoginAs((int) $user->ID)) {
+                return;
+            }
+
+            wp_set_current_user((int) $user->ID, $user->user_login);
+        }, 1);
+    }
+
+    protected static function maybeLoadLoginUser(UmbrellaRequest $request, $tier)
+    {
+        if (self::canLoadLoginUser($tier, $request->getAction())) {
+            self::pluginLoadedWithLoginUser($request);
+        }
+    }
+
     public static function execute($data)
     {
-        require_once WP_UMBRELLA_DIR . '/thirds/action-scheduler/action-scheduler.php';
+        require_once self::getActionSchedulerDirectory() . '/action-scheduler.php';
 
         self::setSettings($data);
         self::buildContainer();
@@ -607,9 +748,10 @@ abstract class Kernel
         if ($request->canTryExecuteWPUmbrella()) {
             $controllers = Controllers::getControllers();
             $action = $request->getAction();
-            $tier = self::getAuthorizationTier($request);
+            $tier = self::getRouteAuthorizationTier($request, $controllers);
             $routesMatchAction = $request->requestedRoutesMatchAction();
             $canSetupAdmin = $routesMatchAction && self::isElevationEntryPoint() && self::canSetupAdminForTier($tier, $action);
+            self::$adminEnvironment = self::canBuildAdminEnvironment($canSetupAdmin, $tier, $action);
 
             if (
                 $tier !== null &&
@@ -655,8 +797,6 @@ abstract class Kernel
 
             add_filter('deprecated_function_trigger_error', '__return_false');
 
-            $action = $request->getAction();
-
             self::maybeMagicLogin();
 
             if ($canSetupAdmin) {
@@ -668,6 +808,8 @@ abstract class Kernel
                     // Prevent for WooCommerce error
                     wp_umbrella_get_service('RequestSettings')->adminLoaded();
                 }, 1);
+            } else {
+                self::maybeLoadLoginUser($request, $tier);
             }
 
             add_action('wp', function () {
@@ -682,6 +824,10 @@ abstract class Kernel
             if ($canSetupAdmin) {
                 self::pluginLoadedWithSetupAdmin();
             }
+        }
+
+        if ($request->isLoginRoute() && $request->getRequestFrom() === ControllerHelper::API) {
+            add_filter('rest_pre_dispatch', [__CLASS__, 'dispatchLoginFirst'], PHP_INT_MIN, 3);
         }
 
         self::ajaxActions();
@@ -704,6 +850,8 @@ abstract class Kernel
     {
         add_action('wp_ajax_' . \WPUmbrella\Controller\Plugin\DataSingle::NONCE_ACTION, [\WPUmbrella\Controller\Plugin\DataSingle::class, 'getPluginDataByAjaxRouting']);
         add_action('wp_ajax_nopriv_' . \WPUmbrella\Controller\Plugin\DataSingle::NONCE_ACTION, [\WPUmbrella\Controller\Plugin\DataSingle::class, 'getPluginDataByAjaxRouting']);
+        add_action('wp_ajax_' . \WPUmbrella\Controller\Theme\DataSingle::NONCE_ACTION, [\WPUmbrella\Controller\Theme\DataSingle::class, 'getThemeDataByAjaxRouting']);
+        add_action('wp_ajax_nopriv_' . \WPUmbrella\Controller\Theme\DataSingle::NONCE_ACTION, [\WPUmbrella\Controller\Theme\DataSingle::class, 'getThemeDataByAjaxRouting']);
     }
 
     protected static function snapshotRequestIsSigned()
@@ -736,12 +884,15 @@ abstract class Kernel
             return;
         }
 
-        self::prepareSignedLoopback(SignedLoopback::SNAPSHOT);
+        $loopback = self::prepareSignedLoopback(SignedLoopback::SNAPSHOT);
 
         $nonce = isset($_POST['nonce']) ? $_POST['nonce'] : '';
         if (!$nonce || !wp_verify_nonce($nonce, 'wp_umbrella_snapshot_data')) {
+            self::recordSnapshotOutcome('nonce_invalid');
             return;
         }
+
+        self::recordLoopbackPath('snapshot_handler', $loopback);
 
         wp_umbrella_get_service('RequestSettings')->setupAdminConstants();
         wp_umbrella_get_service('RequestSettings')->setupAdmin();
@@ -751,7 +902,60 @@ abstract class Kernel
         wp_umbrella_get_service('ManagePlugin')->clearUpdates();
 
         wp_umbrella_get_service('SessionStore')->removeUmbrellaSessions();
+
+        self::recordSnapshotOutcome('handled');
         return;
+    }
+
+    /**
+     * @param string $path
+     * @param array|null $loopback
+     */
+    protected static function recordLoopbackPath($path, $loopback)
+    {
+        $events = ['reached'];
+
+        if (!is_array($loopback)) {
+            $events[] = 'unprepared';
+        } else {
+            $events[] = 'token_' . $loopback['token'];
+            if (!empty($loopback['stripped'])) {
+                $events[] = 'extra_fields_stripped';
+            }
+        }
+
+        if (!is_array($loopback) || $loopback['token'] !== LoopbackToken::CONSUMED || !empty($loopback['stripped'])) {
+            $events[] = 'strict_refused';
+        }
+
+        try {
+            wp_umbrella_get_service('LoopbackStats')->record($path, $events);
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /**
+     * @param string $event
+     */
+    protected static function recordSnapshotOutcome($event)
+    {
+        try {
+            wp_umbrella_get_service('LoopbackStats')->record(SignedLoopback::SNAPSHOT, [$event]);
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /**
+     * Complianz loads cmplz_update_all_banners() on plugins_loaded for an
+     * admin only, and calls it from admin_init.
+     */
+    protected static function preventComplianzAdminInitFatal()
+    {
+        if (function_exists('cmplz_update_all_banners')) {
+            return;
+        }
+
+        remove_action('admin_init', 'cmplz_maybe_update_css');
     }
 
     /**
@@ -785,7 +989,10 @@ abstract class Kernel
         $nonce = isset($_POST['nonce']) ? $_POST['nonce'] : '';
         if (!$nonce || !wp_verify_nonce($nonce, 'wp_umbrella_snapshot_data')) {
             wp_set_current_user(0);
+            return;
         }
+
+        self::preventComplianzAdminInitFatal();
     }
 
     public static function maybePrepareForceCheckContext()
@@ -807,7 +1014,7 @@ abstract class Kernel
             return;
         }
 
-        self::prepareSignedLoopback(SignedLoopback::UPDATE);
+        $loopback = self::prepareSignedLoopback(SignedLoopback::UPDATE);
 
         wp_umbrella_get_service('RequestSettings')->setupAdminConstants();
         wp_umbrella_get_service('RequestSettings')->setupAdminUser();
@@ -817,6 +1024,10 @@ abstract class Kernel
             wp_set_current_user(0);
             return;
         }
+
+        self::recordLoopbackPath('force_check_context', $loopback);
+
+        self::preventComplianzAdminInitFatal();
 
         wp_umbrella_get_service('RequestSettings')->preventWPEngine();
 
@@ -915,7 +1126,7 @@ abstract class Kernel
             );
         }
 
-        self::prepareSignedLoopback(SignedLoopback::UPDATE);
+        $loopback = self::prepareSignedLoopback(SignedLoopback::UPDATE);
 
         wp_umbrella_get_service('RequestSettings')->setupAdminConstants();
         wp_umbrella_get_service('RequestSettings')->setupAdminUser();
@@ -940,6 +1151,8 @@ abstract class Kernel
             );
         }
 
+        self::recordLoopbackPath('update_handler', $loopback);
+
         wp_umbrella_get_service('RequestSettings')->preventWPEngine();
 
         if (empty($plugin)) {
@@ -952,6 +1165,10 @@ abstract class Kernel
         }
 
         $plugins = [$plugin];
+
+        if (!defined('WP_UMBRELLA_PROCESS_FROM_UMBRELLA')) {
+            define('WP_UMBRELLA_PROCESS_FROM_UMBRELLA', true);
+        }
 
         $lockToken = self::adminRequestLockToken();
         $operation = self::adminRequestOperation();

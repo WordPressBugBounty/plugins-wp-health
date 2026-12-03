@@ -2,6 +2,7 @@
 namespace WPUmbrella\Services\Tls;
 
 use WPUmbrella\Actions\Tls\ApiCertificateRetry;
+use WPUmbrella\Services\Api\ApiEndpoints;
 
 if (!defined('ABSPATH')) {
     exit;
@@ -17,6 +18,10 @@ class CertificateProbe
 
     const MAX_ERROR_LENGTH = 300;
 
+    const NEXT_PATH = '/';
+
+    const NEXT_TIMEOUT_SECONDS = 8;
+
     /**
      * @return array|null
      */
@@ -27,6 +32,13 @@ class CertificateProbe
         }
 
         $result = $this->measure();
+        $result['next'] = [];
+
+        update_option(self::OPTION_KEY, $result, false);
+
+        $endpoints = $this->endpoints();
+        $endpoints->refresh();
+        $result['next'] = $this->measureNext($endpoints);
 
         update_option(self::OPTION_KEY, $result, false);
 
@@ -99,17 +111,20 @@ class CertificateProbe
         $url = WP_UMBRELLA_NEW_API_URL . self::ENDPOINT_PATH;
 
         ApiCertificateRetry::consumeLastRung();
+        ApiCertificateRetry::consumeLastEndpoint();
 
         $start = microtime(true);
         $response = wp_remote_get($url, $this->checkedRequestArgs());
         $durationMs = (int) round((microtime(true) - $start) * 1000);
 
         $rung = ApiCertificateRetry::consumeLastRung();
+        $endpoint = ApiCertificateRetry::consumeLastEndpoint();
 
         if (!is_wp_error($response)) {
             return $this->buildResult([
                 'verdict' => 'verified',
                 'verified_with' => $rung,
+                'endpoint' => $endpoint,
                 'http_code' => (int) wp_remote_retrieve_response_code($response),
                 'duration_ms' => $durationMs,
                 'clock_skew_seconds' => $this->clockSkew($response),
@@ -137,6 +152,75 @@ class CertificateProbe
             'error_kind' => $kind,
             'clock_skew_seconds' => $this->clockSkew($control),
         ]);
+    }
+
+    /**
+     * @param ApiEndpoints $endpoints
+     * @return array
+     */
+    protected function measureNext($endpoints)
+    {
+        $results = [];
+
+        foreach ($endpoints->channels() as $channel) {
+            foreach ($endpoints->next($channel) as $base) {
+                ApiCertificateRetry::consumeLastRung();
+
+                $response = wp_remote_get($base . self::NEXT_PATH, [
+                    'timeout' => self::NEXT_TIMEOUT_SECONDS,
+                    'sslverify' => true,
+                ]);
+
+                $rung = ApiCertificateRetry::consumeLastRung();
+
+                if (!is_wp_error($response)) {
+                    $results[] = [
+                        'channel' => $channel,
+                        'endpoint' => $base,
+                        'verdict' => 'verified',
+                        'verified_with' => $rung,
+                        'error_kind' => null,
+                    ];
+
+                    continue;
+                }
+
+                $kind = $this->classify((string) $response->get_error_message());
+
+                $results[] = [
+                    'channel' => $channel,
+                    'endpoint' => $base,
+                    'verdict' => $this->nextVerdict($kind),
+                    'verified_with' => null,
+                    'error_kind' => $kind,
+                ];
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * @param string $kind
+     * @return string
+     */
+    protected function nextVerdict($kind)
+    {
+        if (in_array($kind, ['expired_certificate', 'hostname_mismatch', 'untrusted_chain', 'handshake'], true)) {
+            return 'tls_failure';
+        }
+
+        return $kind === 'timeout' ? 'inconclusive' : 'unreachable';
+    }
+
+    /**
+     * @return ApiEndpoints
+     */
+    protected function endpoints()
+    {
+        $endpoints = wp_umbrella_get_service('ApiEndpoints');
+
+        return $endpoints instanceof ApiEndpoints ? $endpoints : new ApiEndpoints();
     }
 
     /**
@@ -233,6 +317,7 @@ class CertificateProbe
             'error_kind' => null,
             'clock_skew_seconds' => null,
             'verified_with' => null,
+            'endpoint' => null,
         ];
 
         $fallback = $this->fallbackState();

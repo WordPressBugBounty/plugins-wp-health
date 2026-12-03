@@ -2,10 +2,11 @@
 namespace WPUmbrella\Actions\Admin;
 
 use WPUmbrella\Core\Hooks\ExecuteHooksBackend;
-use WPUmbrella\Helpers\Pages as PagesHelper;
 
 class Pages implements ExecuteHooksBackend
 {
+    const SETTINGS_ARGS = ['support', 'credentials', 'wpu_connect', 'wpu_connect_error'];
+
     protected $optionService;
 
     protected $getOwnerService;
@@ -23,7 +24,7 @@ class Pages implements ExecuteHooksBackend
     public function hooks()
     {
         add_action('admin_menu', [$this, 'addPage']);
-        add_action('admin_enqueue_scripts', [$this, 'hideMenu']);
+        add_action('admin_page_access_denied', [$this, 'redirectPreviousSlug']);
     }
 
     /**
@@ -33,30 +34,55 @@ class Pages implements ExecuteHooksBackend
      */
     public function addPage()
     {
-        $dataWhiteLabel = wp_umbrella_get_service('WhiteLabel')->getData();
+        if (!wp_umbrella_current_user_can_manage_settings()) {
+            return;
+        }
 
-        $pluginName = esc_html($dataWhiteLabel['plugin_name']);
+        $whiteLabel = wp_umbrella_get_service('WhiteLabel');
+
+        // Read first: a cache that was just cleared is refilled here, and that
+        // is when a new slug is stored. Taken before, the page would register
+        // under the previous one while every link already points to the new.
+        $pluginName = esc_html($whiteLabel->getPluginName());
+        $slug = wp_umbrella_get_service('SettingsPage')->getSlug();
 
         add_options_page(
             $pluginName,
             $pluginName,
             'manage_options',
-            PagesHelper::SETTINGS,
+            $slug,
             [$this, 'settings']
         );
+
+        // Out of the menu only: the page stays reachable by its address.
+        if ($whiteLabel->hideMenu()) {
+            remove_submenu_page('options-general.php', $slug);
+        }
     }
 
-    public function hideMenu()
+    /**
+     * Sends a bookmark or a link to a slug the page no longer answers to on to
+     * the current one. WordPress refuses an unknown page while it builds the
+     * menu, before admin_init, and this action is the last call before it does.
+     */
+    public function redirectPreviousSlug()
     {
-        if (!\wp_umbrella_get_service('WhiteLabel')->hideMenu()) {
+        global $pagenow;
+
+        if (!in_array($pagenow, ['options-general.php', 'admin.php'], true) || !isset($_GET['page']) || !wp_umbrella_current_user_can_manage_settings()) {
             return;
-        } ?>
-<style type="text/css">
-	.wp-submenu a[href='options-general.php?page=wp-umbrella-settings'] {
-		display: none !important;
-	}
-</style>
-<?php
+        }
+
+        $settingsPage = wp_umbrella_get_service('SettingsPage');
+
+        if (!in_array($_GET['page'], $settingsPage->getPreviousSlugs(), true)) {
+            return;
+        }
+
+        $args = array_filter(array_intersect_key(wp_unslash($_GET), array_flip(self::SETTINGS_ARGS)), 'is_scalar');
+
+        wp_safe_redirect($settingsPage->getUrl(array_map('rawurlencode', $args)));
+        exit;
     }
 
     public function settings()

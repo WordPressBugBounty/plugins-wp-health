@@ -1,14 +1,22 @@
 <?php
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
 $wpUmbrellaAjaxResponseI18n = array(
-	'php_fatal' => esc_html__('Your site answered with a PHP fatal error instead of a valid response. Fix or disable the plugin or theme that causes it, then try again.', 'wp-health'),
-	'blocked' => esc_html__('The request was blocked by a firewall or a security plugin on your site. Allow requests to wp-admin/admin-ajax.php from your WordPress admin, then try again.', 'wp-health'),
+	'php_fatal' => __('Your site answered with a PHP fatal error instead of a valid response. Fix or disable the plugin or theme that causes it, then try again.', 'wp-health'),
+	'blocked' => __('The request was blocked by a firewall or a security plugin on your site. Allow requests to wp-admin/admin-ajax.php from your WordPress admin, then try again.', 'wp-health'),
 	/* translators: %s is the name of the firewall or security plugin, for example Wordfence. */
-	'blocked_by' => esc_html__('The request was blocked by %s on your site. Allow requests to wp-admin/admin-ajax.php from your WordPress admin, then try again.', 'wp-health'),
-	'session_expired' => esc_html__('Your session has expired. Reload the page and try again.', 'wp-health'),
-	'server_error' => esc_html__('Your server took too long to answer or failed to process the request. Please try again in a moment.', 'wp-health'),
-	'network' => esc_html__('The request could not reach your site. Check your internet connection and try again.', 'wp-health'),
-	'unexpected' => esc_html__('Your site returned an unexpected response. Please send the excerpt below to WP Umbrella support at support@wp-umbrella.com.', 'wp-health'),
+	'blocked_by' => __('The request was blocked by %s on your site. Allow requests to wp-admin/admin-ajax.php from your WordPress admin, then try again.', 'wp-health'),
+	'session_expired' => __('Your session has expired. Reload the page and try again.', 'wp-health'),
+	'server_error' => __('Your server took too long to answer or failed to process the request. Please try again in a moment.', 'wp-health'),
+	'network' => __('The request could not reach your site. Check your internet connection and try again.', 'wp-health'),
+	'unexpected' => __('Your site returned an unexpected response. Please send the excerpt below to WP Umbrella support at support@wp-umbrella.com.', 'wp-health'),
 );
+$wpUmbrellaAjaxResponseI18n = array_map(function ($text) {
+    return esc_html(wp_umbrella_get_service('WhiteLabel')->brand($text));
+}, $wpUmbrellaAjaxResponseI18n);
 ?>
 <script type="text/javascript">
 	var wpUmbrellaAjaxResponseI18n = <?php echo wp_json_encode($wpUmbrellaAjaxResponseI18n); ?>;
@@ -128,12 +136,12 @@ $wpUmbrellaAjaxResponseI18n = array(
 	}
 
 	function wpUmbrellaAjaxFailureHtml(failure) {
-		const codeStyle = 'display:block; margin-top:8px; font-family:monospace; font-size:12px; background:#f3f4f6; padding:6px; border-radius:4px; word-break:break-word; text-align:left;';
+		const codeClass = 'mt-2 block break-words rounded-md bg-white px-3 py-2 font-mono text-xs text-ds-neutral-900';
 
 		switch (failure.type) {
 			case 'php_fatal': {
 				const detail = failure.critical_error?.message;
-				return wpUmbrellaAjaxResponseI18n.php_fatal + (detail ? `<code style="${codeStyle}">${wpUmbrellaEscapeHtml(detail)}</code>` : '');
+				return wpUmbrellaAjaxResponseI18n.php_fatal + (detail ? `<code class="${codeClass}">${wpUmbrellaEscapeHtml(detail)}</code>` : '');
 			}
 			case 'blocked':
 				return failure.blocker ? wpUmbrellaAjaxResponseI18n.blocked_by.replace('%s', wpUmbrellaEscapeHtml(failure.blocker)) : wpUmbrellaAjaxResponseI18n.blocked;
@@ -144,7 +152,7 @@ $wpUmbrellaAjaxResponseI18n = array(
 			case 'network':
 				return wpUmbrellaAjaxResponseI18n.network;
 			default:
-				return wpUmbrellaAjaxResponseI18n.unexpected + (failure.excerpt ? `<code style="${codeStyle}">${wpUmbrellaEscapeHtml(failure.excerpt)}</code>` : '');
+				return wpUmbrellaAjaxResponseI18n.unexpected + (failure.excerpt ? `<code class="${codeClass}">${wpUmbrellaEscapeHtml(failure.excerpt)}</code>` : '');
 		}
 	}
 </script>

@@ -15,7 +15,7 @@ class AllowOneClickAccess implements ExecuteHooksBackend
 
     public function allow()
     {
-        if (!current_user_can('manage_options')) {
+        if (!wp_umbrella_current_user_can_manage_settings()) {
             wp_send_json_error([
                 'code' => 'not_authorized',
             ]);
@@ -37,7 +37,7 @@ class AllowOneClickAccess implements ExecuteHooksBackend
 
     public function disallow()
     {
-        if (!current_user_can('manage_options')) {
+        if (!wp_umbrella_current_user_can_manage_settings()) {
             wp_send_json_error([
                 'code' => 'not_authorized',
             ]);

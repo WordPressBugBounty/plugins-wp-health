@@ -32,6 +32,10 @@ class NoConfiguration implements ExecuteHooksBackend
 
 	public function admin_notice(){
 
+		if (!wp_umbrella_current_user_can_manage_settings()) {
+			return;
+		}
+
 		try {
 			$screen = get_current_screen();
 
@@ -39,7 +43,7 @@ class NoConfiguration implements ExecuteHooksBackend
 				return;
 			}
 
-			if($screen->id === "settings_page_wp-umbrella-settings"){
+			if($screen->id === wp_umbrella_get_service('SettingsPage')->getHookSuffix()){
 				return;
 			}
 	   	} catch (\Exception $e) {

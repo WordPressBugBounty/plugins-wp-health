@@ -22,6 +22,7 @@ class Snapshot
             'network' => $this->getNetwork(),
             'loopback_stats' => $this->getLoopbackStats(),
             'client_ip_shadow' => $this->getClientIpShadow(),
+            'auth_shadow' => $this->getAuthShadow(),
             'licenses' => $this->getLicenses(),
         ];
     }
@@ -36,6 +37,15 @@ class Snapshot
                 'only_active' => true,
                 'include_not_found' => false,
             ]);
+        } catch (\Throwable $e) {
+            return null;
+        }
+    }
+
+    protected function getAuthShadow()
+    {
+        try {
+            return wp_umbrella_get_service('AuthShadow')->getData();
         } catch (\Throwable $e) {
             return null;
         }

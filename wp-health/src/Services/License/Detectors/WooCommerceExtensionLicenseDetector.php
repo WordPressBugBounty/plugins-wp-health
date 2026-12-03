@@ -17,6 +17,8 @@ class WooCommerceExtensionLicenseDetector extends AbstractLicenseDetector
     protected $pluginName = 'WooCommerce Subscriptions';
     protected $licenseType = LicenseType::WOOCOMMERCE;
 
+    const WOO_PRODUCT_ID = 27147;
+
     /**
      * {@inheritdoc}
      */
@@ -32,7 +34,7 @@ class WooCommerceExtensionLicenseDetector extends AbstractLicenseDetector
         // Get subscription data
         $subscriptions = get_transient('_woocommerce_helper_subscriptions');
 
-        if (empty($subscriptions)) {
+        if (empty($subscriptions) || !is_array($subscriptions)) {
             return null;
         }
 
@@ -42,12 +44,19 @@ class WooCommerceExtensionLicenseDetector extends AbstractLicenseDetector
             return null;
         }
 
-        $status = isset($pluginSubscription['expired']) && !$pluginSubscription['expired']
-            ? LicenseStatus::VALID
-            : LicenseStatus::EXPIRED;
+        $siteId = is_array($authData['auth'] ?? null) ? ($authData['auth']['site_id'] ?? null) : null;
+        $connections = $pluginSubscription['connections'] ?? null;
+
+        if (!empty($pluginSubscription['expired'])) {
+            $status = LicenseStatus::EXPIRED;
+        } elseif (is_array($connections) && !in_array((int) $siteId, array_map('intval', $connections), true)) {
+            $status = LicenseStatus::INVALID;
+        } else {
+            $status = LicenseStatus::VALID;
+        }
 
         return $this->buildLicenseData(
-            $pluginSubscription['product_key'] ?? '',
+            is_string($pluginSubscription['product_key'] ?? null) ? $pluginSubscription['product_key'] : '',
             $status,
             [
                 'license_expires' => $pluginSubscription['expires'] ?? null,
@@ -66,18 +75,18 @@ class WooCommerceExtensionLicenseDetector extends AbstractLicenseDetector
      */
     private function findPluginSubscription(array $subscriptions): ?array
     {
-        $slug = dirname($this->pluginSlug);
+        $found = null;
 
         foreach ($subscriptions as $subscription) {
-            if (!isset($subscription['product_slug'])) {
+            if (!is_array($subscription) || (int) ($subscription['product_id'] ?? 0) !== self::WOO_PRODUCT_ID) {
                 continue;
             }
 
-            if (strpos($subscription['product_slug'], $slug) !== false) {
-                return $subscription;
+            if ($found === null || (!empty($found['expired']) && empty($subscription['expired']))) {
+                $found = $subscription;
             }
         }
 
-        return null;
+        return $found;
     }
 }

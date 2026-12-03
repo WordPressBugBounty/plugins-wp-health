@@ -20,7 +20,7 @@ class Register implements ExecuteHooksBackend
 
     public function register()
     {
-        if (!current_user_can('manage_options')) {
+        if (!wp_umbrella_current_user_can_manage_settings()) {
             wp_send_json_error([
                 'code' => 'not_authorized',
             ]);
@@ -60,6 +60,13 @@ class Register implements ExecuteHooksBackend
             wp_send_json_error([
                 'code' => 'unknown_error',
                 'message' => $e->getMessage(),
+            ]);
+            exit;
+        }
+
+        if (!is_array($result)) {
+            wp_send_json_error([
+                'code' => 'unknown_error',
             ]);
             exit;
         }

@@ -124,6 +124,13 @@ class MoveBackupModule extends AbstractController
             $fileContent = str_replace("define('UMBRELLA_DB_NAME', '[[UMBRELLA_DB_NAME]]');", "define('UMBRELLA_DB_NAME', '" . $this->escapeForSingleQuotedString(DB_NAME) . "');", $fileContent);
             $fileContent = str_replace("define('UMBRELLA_DB_USER', '[[UMBRELLA_DB_USER]]');", "define('UMBRELLA_DB_USER', '" . $this->escapeForSingleQuotedString(DB_USER) . "');", $fileContent);
             $fileContent = str_replace("define('UMBRELLA_DB_SSL', '[[UMBRELLA_DB_SSL]]');", "define('UMBRELLA_DB_SSL', " . (defined('DB_SSL') ? 'true' : 'false') . ');', $fileContent);
+            if ($generation === BackupScriptManifest::GENERATION_V5) {
+                $fileContent = str_replace(
+                    "define('UMBRELLA_ALLOWED_ROOTS', '[[UMBRELLA_ALLOWED_ROOTS]]');",
+                    "define('UMBRELLA_ALLOWED_ROOTS', '" . base64_encode((string) wp_json_encode(wp_umbrella_get_service('BackupFinderConfiguration')->getModuleRoots())) . "');",
+                    $fileContent
+                );
+            }
 
             $fileContent = str_replace(
                 "define('UMBRELLA_DB_PASSWORD', '[[UMBRELLA_DB_PASSWORD]]');",
@@ -132,7 +139,7 @@ class MoveBackupModule extends AbstractController
             );
 
             if (defined('WPE_APIKEY')) {
-                $str = "if(!defined('WPE_APIKEY')){define('WPE_APIKEY', '" . WPE_APIKEY . "');}";
+                $str = "if(!defined('WPE_APIKEY')){define('WPE_APIKEY', '" . $this->escapeForSingleQuotedString(WPE_APIKEY) . "');}";
                 $fileContent = str_replace('//[[REPLACE]]//', $str, $fileContent);
             }
 

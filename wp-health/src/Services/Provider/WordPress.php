@@ -398,6 +398,7 @@ class WordPress
         $update->wp_plugin_directory = $data['wp_plugin_directory'];
         $update->latest = $this->hydrateLatestCore($data['wordpress_up_to_date']['latest']);
         $update->available_versions = $this->getAvailableCoreVersions();
+        $update->core_updates_managed_by = $this->getCoreUpdatesManagedBy();
 
         return $update;
     }
@@ -425,6 +426,18 @@ class WordPress
             return $versions;
         } catch (\Throwable $e) {
             return [];
+        }
+    }
+
+    /**
+     * @return array|null
+     */
+    protected function getCoreUpdatesManagedBy()
+    {
+        try {
+            return wp_umbrella_get_service('CoreHostManagedUpdates')->detect();
+        } catch (\Throwable $e) {
+            return null;
         }
     }
 

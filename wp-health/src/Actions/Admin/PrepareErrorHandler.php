@@ -98,23 +98,35 @@ class PrepareErrorHandler implements ExecuteHooksBackend, DeactivationHook
 
     public static function adminNoticeNotWritable()
     {
+        if (!wp_umbrella_current_user_can_manage_settings()) {
+            return;
+        }
+
         echo '<div class="notice error is-dismissible">';
-        echo '<p>' . esc_html(__('We have detected that it is impossible to write to your "mu-plugins" folder in your installation. In order for us to work properly, you need to change the rights to this folder. You can contact us at support for more information: support@wp-umbrella.com', 'wp-health')) . '</p>';
+        echo '<p>' . esc_html(wp_umbrella_get_service('WhiteLabel')->brand(__('We have detected that it is impossible to write to your "mu-plugins" folder in your installation. In order for us to work properly, you need to change the rights to this folder. You can contact us at support for more information: support@wp-umbrella.com', 'wp-health'))) . '</p>';
 
         echo '</div>';
     }
 
     public static function adminNoticeCopy()
     {
+        if (!wp_umbrella_current_user_can_manage_settings()) {
+            return;
+        }
+
         echo '<div class="notice error is-dismissible">';
-        echo '<p>' . esc_html(__('An error occurred while trying to create a mu-plugin. Your host seems to restrict write permissions. Please contact: support@wp-umbrella.com', 'wp-health')) . '</p>';
+        echo '<p>' . esc_html(wp_umbrella_get_service('WhiteLabel')->brand(__('An error occurred while trying to create a mu-plugin. Your host seems to restrict write permissions. Please contact: support@wp-umbrella.com', 'wp-health'))) . '</p>';
 
         echo '</div>';
     }
     public static function adminNotice()
     {
+        if (!wp_umbrella_current_user_can_manage_settings()) {
+            return;
+        }
+
         echo '<div class="notice error is-dismissible">';
-        echo '<p>' . esc_html(__('An error was caused when WP Umbrella attempted to create a file in your directory mu-plugins. Please contact: support@wp-umbrella.com', 'wp-health')) . '</p>';
+        echo '<p>' . esc_html(wp_umbrella_get_service('WhiteLabel')->brand(__('An error was caused when WP Umbrella attempted to create a file in your directory mu-plugins. Please contact: support@wp-umbrella.com', 'wp-health'))) . '</p>';
 
         echo '</div>';
     }

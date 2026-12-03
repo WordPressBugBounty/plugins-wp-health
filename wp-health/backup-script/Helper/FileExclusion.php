@@ -31,11 +31,11 @@ if (!class_exists('UmbrellaFileExclusion', false)):
 					continue;
 				}
 
-				if ($root === '') {
+				if ((string) $baseDirectory === '') {
 					continue;
 				}
 
-				if ($filePath === $root . DIRECTORY_SEPARATOR . substr($excluded, 1)) {
+				if (UmbrellaRelativePath::from($filePath, $root) === DIRECTORY_SEPARATOR . substr($excluded, 1)) {
 					return true;
 				}
 			}

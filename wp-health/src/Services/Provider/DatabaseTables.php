@@ -5,6 +5,58 @@ class DatabaseTables
 {
     const NAME_SERVICE = 'DatabaseTablesProvider';
 
+    // CHECKSUM TABLE reads every row. Past these, the request outlives the host's proxy (180 s on Kinsta).
+    const CHECKSUM_MAX_TABLE_SIZE = 1073741824;
+
+    const CHECKSUM_TIME_BUDGET_IN_SECONDS = 60;
+
+    protected function now()
+    {
+        return microtime(true);
+    }
+
+    /**
+     * Checksums the tables one by one, smallest first, until one is too large or the budget is spent.
+     * The worker dumps a table without a checksum on every backup.
+     *
+     * @param array $tables [['name' => string, 'size' => int], ...]
+     *
+     * @return array table name => checksum
+     */
+    public function getTablesChecksumWithinBudget(array $tables)
+    {
+        usort($tables, function ($a, $b) {
+            return (int) $a['size'] <=> (int) $b['size'];
+        });
+
+        $start = $this->now();
+        $checksum = [];
+
+        foreach ($tables as $table) {
+            if ((int) $table['size'] > self::CHECKSUM_MAX_TABLE_SIZE || $this->now() - $start > self::CHECKSUM_TIME_BUDGET_IN_SECONDS) {
+                break;
+            }
+
+            $checksum += $this->getTablesChecksum(['tables' => [$table['name']]]);
+        }
+
+        return $checksum;
+    }
+
+    /**
+     * @param string $name
+     *
+     * @return string|null
+     */
+    protected function quoteIdentifier($name)
+    {
+        if (!is_string($name) || preg_match('/[\x00-\x1F\x7F]/', $name)) {
+            return null;
+        }
+
+        return '`' . str_replace('`', '``', $name) . '`';
+    }
+
     /**
      * @param string $tableName
      */
@@ -12,9 +64,14 @@ class DatabaseTables
     {
         global $wpdb;
 
-        $db = wp_umbrella_get_service('WordPressContext')->getConstant('DB_NAME');
+        $db = $this->quoteIdentifier(wp_umbrella_get_service('WordPressContext')->getConstant('DB_NAME'));
+
+        if ($db === null || $this->quoteIdentifier($tableName) === null) {
+            return null;
+        }
+
         $result = $wpdb->get_results(
-            sprintf('SHOW TABLE STATUS FROM `%s` WHERE Name = "%s"', esc_sql($db), esc_sql($tableName)),
+            sprintf('SHOW TABLE STATUS FROM %s WHERE Name = "%s"', $db, esc_sql($tableName)),
             ARRAY_A
         );
 
@@ -25,8 +82,14 @@ class DatabaseTables
     {
         global $wpdb;
 
+        $table = $this->quoteIdentifier($tableName);
+
+        if ($table === null) {
+            return [];
+        }
+
         $result = $wpdb->get_results(
-            sprintf('SHOW COLUMNS FROM `%s`', esc_sql($tableName)),
+            sprintf('SHOW COLUMNS FROM %s', $table),
             ARRAY_A
         );
 
@@ -41,9 +104,11 @@ class DatabaseTables
             return [];
         }
 
-        $tables = array_map(function ($tableName) {
-            return sprintf('`%s`', esc_sql($tableName));
-        }, $params['tables']);
+        $tables = array_filter(array_map([$this, 'quoteIdentifier'], $params['tables']));
+
+        if (empty($tables)) {
+            return [];
+        }
 
         $query = implode(',', $tables);
 
@@ -98,11 +163,7 @@ class DatabaseTables
             );
         }
 
-        $checksum = $this->getTablesChecksum([
-            'tables' => array_map(function ($table) {
-                return $table['name'];
-            }, $tables)
-        ]);
+        $checksum = $this->getTablesChecksumWithinBudget($tables);
 
         foreach ($tables as $key => $table) {
             $columns = $this->getTableColumns($table['name']);

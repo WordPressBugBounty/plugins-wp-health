@@ -6,6 +6,7 @@ if (!defined('ABSPATH')) {
 }
 
 use WPUmbrella\Core\Models\AbstractController;
+use WPUmbrella\Services\Pairing\PairingService;
 
 class PairChallengeController extends AbstractController
 {
@@ -24,17 +25,28 @@ class PairChallengeController extends AbstractController
         }
 
         $headers = wp_umbrella_get_headers();
-        $token = wp_umbrella_get_service('BearerTokenExtractor')->fromHeaderValue(
-            isset($headers['authorization']) ? $headers['authorization'] : null
-        );
+        $extractor = wp_umbrella_get_service('BearerTokenExtractor');
+        $token = $extractor->fromHeaderValue(isset($headers['authorization']) ? $headers['authorization'] : null);
 
-        if ($token === null || strpos($token, self::TOKEN_PREFIX) !== 0) {
+        if ($token === null) {
+            $token = $extractor->fromHeaderValue(isset($headers['x-authorization']) ? $headers['x-authorization'] : null);
+        }
+
+        $prefix = $this->prefixOf($token);
+
+        if ($prefix === null) {
             return $this->returnResponse([
                 'code' => 'missing_bearer',
             ], 400);
         }
 
-        $encoded = substr($token, strlen(self::TOKEN_PREFIX));
+        if ($prefix === PairingService::PAIR_NONCE_PREFIX && !wp_umbrella_get_service('PairingService')->isPendingPairNonce($token)) {
+            return $this->returnResponse([
+                'code' => 'unknown_pair_nonce',
+            ], 403);
+        }
+
+        $encoded = substr($token, strlen($prefix));
         $standard = strtr($encoded, '-_', '+/');
         $padding = strlen($standard) % 4;
         if ($padding > 0) {
@@ -54,5 +66,25 @@ class PairChallengeController extends AbstractController
             'nonce' => $nonce,
             'signature' => $signature,
         ]);
+    }
+
+    /**
+     * @param string|null $token
+     *
+     * @return string|null
+     */
+    protected function prefixOf($token)
+    {
+        if ($token === null) {
+            return null;
+        }
+
+        foreach ([self::TOKEN_PREFIX, PairingService::PAIR_NONCE_PREFIX] as $prefix) {
+            if (strpos($token, $prefix) === 0) {
+                return $prefix;
+            }
+        }
+
+        return null;
     }
 }

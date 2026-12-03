@@ -8,5 +8,4 @@ $baseDir = dirname($vendorDir);
 return array(
     'WPUmbrella\\' => array($baseDir . '/src'),
     'WPUmbrellaVendor\\' => array($baseDir . '/vendor-scoped/Dependencies'),
-    'Morphism\\' => array($vendorDir . '/gmulti/morphism/lib'),
 );

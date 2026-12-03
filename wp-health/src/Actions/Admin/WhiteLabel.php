@@ -72,8 +72,8 @@ class WhiteLabel implements ExecuteHooksBackend, DeactivationHook
 						const cell = document.querySelector('input[value=\'wp-health/wp-health.php\']').closest('tr').querySelector('.plugin-title');
 
 						if(cell){
-							cell.querySelector('strong').textContent = <?php echo wp_json_encode($whiteLabelData['plugin_name']); ?>;
-							cell.querySelector('img').src = <?php echo wp_json_encode(esc_url_raw($whiteLabelData['logo'])); ?>;
+							cell.querySelector('strong').textContent = <?php echo wp_json_encode($whiteLabelData['plugin_name'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
+							cell.querySelector('img').src = <?php echo wp_json_encode(esc_url_raw($whiteLabelData['logo']), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 							cell.querySelector('a').innerHTML = '';
 						}
 
@@ -141,11 +141,11 @@ class WhiteLabel implements ExecuteHooksBackend, DeactivationHook
 
     public function pluginLinks($links, $file)
     {
-        if (WP_UMBRELLA_BNAME !== $file) {
+        if (WP_UMBRELLA_BNAME !== $file || !wp_umbrella_current_user_can_manage_settings()) {
             return $links;
         }
 
-        $settings = sprintf('<a href="%s">%s</a>', admin_url('options-general.php?page=wp-umbrella-settings'), __('Settings'));
+        $settings = sprintf('<a href="%s">%s</a>', wp_umbrella_get_service('SettingsPage')->getUrl(), __('Settings'));
         array_unshift($links, $settings);
 
         return $links;

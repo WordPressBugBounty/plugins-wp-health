@@ -23,7 +23,20 @@ class ManagePlugin
         // WordPress only reads the site transient: drop the autoloaded copy older versions wrote
         delete_transient($key);
         // Need to trigger pre_site_transient
+        // Some premium updaters set last_checked to now on that filter, which would make
+        // WordPress skip its next update check: keep the value of the last real check
+        $lastChecked = is_object($response) && isset($response->last_checked) ? $response->last_checked : null;
+        $keepLastChecked = function ($value) use ($lastChecked) {
+            if ($lastChecked !== null && is_object($value)) {
+                $value->last_checked = $lastChecked;
+            }
+
+            return $value;
+        };
+
+        add_filter("pre_set_site_transient_{$key}", $keepLastChecked, PHP_INT_MAX);
         set_site_transient($key, $response);
+        remove_filter("pre_set_site_transient_{$key}", $keepLastChecked, PHP_INT_MAX);
     }
 
     public function getVersionFromPluginFile($pluginFile)

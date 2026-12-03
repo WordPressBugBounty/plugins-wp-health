@@ -30,6 +30,7 @@ class LoginToken
             'rememberme' => !empty($context['rememberme']),
             'redirectTo' => isset($context['redirectTo']) ? (string) $context['redirectTo'] : '',
             'loginQuery' => isset($context['loginQuery']) && is_array($context['loginQuery']) ? $context['loginQuery'] : [],
+            'passwordFragment' => isset($context['passwordFragment']) ? (string) $context['passwordFragment'] : '',
             'expiresAt' => time() + self::TTL,
         ], '', false);
 
@@ -47,8 +48,10 @@ class LoginToken
             return null;
         }
 
+        global $wpdb;
+
         $key = $this->key($token);
-        $payload = get_option($key);
+        $payload = maybe_unserialize($wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1", $key)));
 
         if (!is_array($payload) || empty($payload['userId'])) {
             return null;

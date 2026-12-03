@@ -32,6 +32,8 @@ $activityLogIntervalMinutes = (int) ceil(SyncScheduler::resolveInterval() / 60);
 $activityLogIntervalMin = (int) ceil(SyncScheduler::MIN_INTERVAL_SECONDS / 60);
 $activityLogIntervalMax = (int) floor(SyncScheduler::MAX_INTERVAL_SECONDS / 60);
 
+$whiteLabelService = wp_umbrella_get_service('WhiteLabel');
+
 $hardeningService = wp_umbrella_get_service('HardeningSettings');
 $hardeningStates = $hardeningService->getStates();
 $hardeningNetworkKeys = $hardeningService->getNetworkScopedKeys();
@@ -63,11 +65,11 @@ $hardeningOptions = [
     ],
     'login_ip_blocklist' => [
         __('Community login IP blocklist', 'wp-health'),
-        __('Blocks IP addresses flagged for brute-forcing logins across the WP Umbrella network from reaching your login page.', 'wp-health'),
+        $whiteLabelService->brand(__('Blocks IP addresses flagged for brute-forcing logins across the WP Umbrella network from reaching your login page.', 'wp-health')),
     ],
     'disable_file_mods' => [
         __('Block plugin and theme changes', 'wp-health'),
-        __('Blocks installing, updating or editing plugins and themes from wp-admin. Manage updates through WP Umbrella instead.', 'wp-health'),
+        $whiteLabelService->brand(__('Blocks installing, updating or editing plugins and themes from wp-admin. Manage updates through WP Umbrella instead.', 'wp-health')),
     ],
     'disable_xmlrpc' => [
         __('Disable XML-RPC', 'wp-health'),
@@ -149,7 +151,7 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 </style>
 
 <div class="wrap wpu-support-page">
-	<h1><?php echo esc_html__('WP Umbrella — Support', 'wp-health'); ?></h1>
+	<h1><?php echo esc_html($whiteLabelService->brand(__('WP Umbrella — Support', 'wp-health'))); ?></h1>
 
 	<?php if (isset($_GET['credentials']) && $_GET['credentials'] === 'locked') : ?>
 	<div class="notice notice-warning">
@@ -174,14 +176,14 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 						<th scope="row"><label for="secret_token"><?php echo esc_html__('Secret Token', 'wp-health'); ?></label></th>
 						<td>
 							<input name="secret_token" type="password" id="secret_token" value="<?php echo esc_attr($secretToken); ?>" class="regular-text">
-							<p class="description"><strong><?php echo esc_html__('Do not change this value unless you know what you are doing.', 'wp-health'); ?></strong> <?php echo esc_html__('Per-site secret used to verify requests coming from WP Umbrella. Auto-generated when the site is connected.', 'wp-health'); ?></p>
+							<p class="description"><strong><?php echo esc_html__('Do not change this value unless you know what you are doing.', 'wp-health'); ?></strong> <?php echo esc_html($whiteLabelService->brand(__('Per-site secret used to verify requests coming from WP Umbrella. Auto-generated when the site is connected.', 'wp-health'))); ?></p>
 						</td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="project_id"><?php echo esc_html__('Project ID', 'wp-health'); ?></label></th>
 						<td>
 							<input name="project_id" type="password" id="project_id" value="<?php echo esc_attr($projectId); ?>" class="regular-text">
-							<p class="description"><strong><?php echo esc_html__('Do not change this value unless you know what you are doing.', 'wp-health'); ?></strong> <?php echo esc_html__('Unique identifier of this site in your WP Umbrella account. Auto-assigned when the site is connected.', 'wp-health'); ?></p>
+							<p class="description"><strong><?php echo esc_html__('Do not change this value unless you know what you are doing.', 'wp-health'); ?></strong> <?php echo esc_html($whiteLabelService->brand(__('Unique identifier of this site in your WP Umbrella account. Auto-assigned when the site is connected.', 'wp-health'))); ?></p>
 						</td>
 					</tr>
 					<?php if ($isSignedSystem) : ?>
@@ -190,7 +192,7 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 						<td>
 							<input type="text" id="signing_public_key" value="<?php echo esc_attr($publicKey); ?>" class="regular-text code" readonly>
 							<p class="description">
-								<?php echo esc_html__('This site verifies that requests genuinely come from WP Umbrella using this public key. It is issued and managed automatically, there is nothing to configure here.', 'wp-health'); ?>
+								<?php echo esc_html($whiteLabelService->brand(__('This site verifies that requests genuinely come from WP Umbrella using this public key. It is issued and managed automatically, there is nothing to configure here.', 'wp-health'))); ?>
 								<?php if (!empty($keyId)) : ?>
 									<br><?php echo esc_html(sprintf(__('Key ID: %s', 'wp-health'), $keyId)); ?>
 								<?php endif; ?>
@@ -202,7 +204,7 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 						<th scope="row"><label for="request_token"><?php echo esc_html__('Request Token', 'wp-health'); ?></label></th>
 						<td>
 							<input name="request_token" type="password" id="request_token" value="<?php echo esc_attr($requestToken); ?>" class="regular-text">
-							<p class="description"><strong><?php echo esc_html__('Do not change this value unless you know what you are doing.', 'wp-health'); ?></strong> <?php echo esc_html__('Per-site bearer token used to authenticate plugin requests to WP Umbrella after pairing. Auto-issued by WP Umbrella; leave blank to clear and trigger a new pairing.', 'wp-health'); ?></p>
+							<p class="description"><strong><?php echo esc_html__('Do not change this value unless you know what you are doing.', 'wp-health'); ?></strong> <?php echo esc_html($whiteLabelService->brand(__('Per-site bearer token used to authenticate plugin requests to WP Umbrella after pairing. Auto-issued by WP Umbrella; leave blank to clear and trigger a new pairing.', 'wp-health'))); ?></p>
 						</td>
 					</tr>
 					<?php endif; ?>
@@ -210,28 +212,28 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 						<th scope="row"><label for="wp_health_allow_tracking"><?php echo esc_html__('Allow tracking errors', 'wp-health'); ?></label></th>
 						<td>
 							<input name="wp_health_allow_tracking" type="checkbox" id="wp_health_allow_tracking" value="1" <?php checked(get_option('wp_health_allow_tracking'), '1'); ?>>
-							<p class="description"><?php echo esc_html__('Sends PHP errors and warnings detected on this site to your WP Umbrella dashboard for monitoring and debugging.', 'wp-health'); ?></p>
+							<p class="description"><?php echo esc_html($whiteLabelService->brand(__('Sends PHP errors and warnings detected on this site to your WP Umbrella dashboard for monitoring and debugging.', 'wp-health'))); ?></p>
 						</td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wp_umbrella_disallow_one_click_access"><?php echo esc_html__('Allow 1-click access', 'wp-health'); ?></label></th>
 						<td>
 							<input name="wp_umbrella_disallow_one_click_access" type="checkbox" id="wp_umbrella_disallow_one_click_access" value="1" <?php checked(get_option('wp_umbrella_disallow_one_click_access'), false); ?>>
-							<p class="description"><?php echo esc_html__('Lets your WP Umbrella account open the WordPress admin of this site with a single click from the dashboard, without typing a password.', 'wp-health'); ?></p>
+							<p class="description"><?php echo esc_html($whiteLabelService->brand(__('Lets your WP Umbrella account open the WordPress admin of this site with a single click from the dashboard, without typing a password.', 'wp-health'))); ?></p>
 						</td>
 					</tr>
 						<tr>
 							<th scope="row"><label for="wp_umbrella_activity_log_enabled"><?php echo esc_html__('Enable activity log', 'wp-health'); ?></label></th>
 						<td>
 							<input name="wp_umbrella_activity_log_enabled" type="checkbox" id="wp_umbrella_activity_log_enabled" value="1" <?php checked((bool) get_option('wp_umbrella_activity_log_enabled'), true); ?>>
-							<p class="description"><?php echo esc_html__('Records meaningful WordPress events (logins, content changes, plugin/theme/user lifecycle, option changes) and syncs them to your WP Umbrella dashboard.', 'wp-health'); ?></p>
+							<p class="description"><?php echo esc_html($whiteLabelService->brand(__('Records meaningful WordPress events (logins, content changes, plugin/theme/user lifecycle, option changes) and syncs them to your WP Umbrella dashboard.', 'wp-health'))); ?></p>
 						</td>
 					</tr>
 					<tr>
 						<th scope="row"><label for="wp_umbrella_activity_log_sync_interval_minutes"><?php echo esc_html__('Activity log sync interval (minutes)', 'wp-health'); ?></label></th>
 						<td>
 							<input name="wp_umbrella_activity_log_sync_interval_minutes" type="number" id="wp_umbrella_activity_log_sync_interval_minutes" min="<?php echo esc_attr($activityLogIntervalMin); ?>" max="<?php echo esc_attr($activityLogIntervalMax); ?>" step="1" value="<?php echo esc_attr($activityLogIntervalMinutes); ?>" class="small-text">
-							<p class="description"><?php echo esc_html(sprintf(__('How often the plugin sends buffered events to WP Umbrella. Default: 5 minutes. Min: %1$d, max: %2$d.', 'wp-health'), $activityLogIntervalMin, $activityLogIntervalMax)); ?></p>
+							<p class="description"><?php echo esc_html($whiteLabelService->brand(sprintf(__('How often the plugin sends buffered events to WP Umbrella. Default: 5 minutes. Min: %1$d, max: %2$d.', 'wp-health'), $activityLogIntervalMin, $activityLogIntervalMax))); ?></p>
 						</td>
 					</tr>
 				</tbody>
@@ -276,16 +278,16 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 							<p class="description">
 								<?php if ($twoFactorConflict !== null) : ?>
 									<?php
-                                        printf(
+                                        echo esc_html($whiteLabelService->brand(sprintf(
                                             /* translators: %s: name of the conflicting plugin. */
-                                            esc_html__('%s already handles two-factor authentication on this site, so WP Umbrella stays out of the login form.', 'wp-health'),
-                                            esc_html($twoFactorConflict)
-                                        );
+                                            __('%s already handles two-factor authentication on this site, so WP Umbrella stays out of the login form.', 'wp-health'),
+                                            $twoFactorConflict
+                                        )));
 									?>
 								<?php elseif (!$twoFactorEnforceable) : ?>
 									<?php echo esc_html__('The WP_UMBRELLA_DISABLE_2FA constant is set in wp-config.php, which turns the requirement off whatever the option above says.', 'wp-health'); ?>
 								<?php else : ?>
-									<?php echo esc_html__('Read-only diagnostic: nothing on this site prevents WP Umbrella from enforcing two-factor authentication.', 'wp-health'); ?>
+									<?php echo esc_html($whiteLabelService->brand(__('Read-only diagnostic: nothing on this site prevents WP Umbrella from enforcing two-factor authentication.', 'wp-health'))); ?>
 								<?php endif; ?>
 							</p>
 						</td>
@@ -317,18 +319,18 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
     ?>
 	<div class="wpu-support-section" id="wpu-htaccess">
 		<h2><?php echo esc_html__('.htaccess', 'wp-health'); ?></h2>
-		<p class="description" style="margin-top:0;"><?php echo esc_html__('Read-only view of this site\'s .htaccess. You can remove the WP Umbrella block when one is present; the rest of the file is never touched.', 'wp-health'); ?></p>
+		<p class="description" style="margin-top:0;"><?php echo esc_html($whiteLabelService->brand(__('Read-only view of this site\'s .htaccess. You can remove the WP Umbrella block when one is present; the rest of the file is never touched.', 'wp-health'))); ?></p>
 		<?php if (is_array($htaccessClean)) : ?>
 			<?php
             $cleanStatus = isset($htaccessClean['status']) ? $htaccessClean['status'] : 'error';
             $cleanReason = isset($htaccessClean['reason']) ? $htaccessClean['reason'] : '';
 
             if ($cleanStatus === 'ok') {
-                $cleanMessage = __('The WP Umbrella block was removed from .htaccess.', 'wp-health');
+                $cleanMessage = $whiteLabelService->brand(__('The WP Umbrella block was removed from .htaccess.', 'wp-health'));
             } elseif ($cleanReason === 'no_file') {
                 $cleanMessage = __('No .htaccess file to clean.', 'wp-health');
             } elseif ($cleanReason === 'no_block') {
-                $cleanMessage = __('No WP Umbrella block was present.', 'wp-health');
+                $cleanMessage = $whiteLabelService->brand(__('No WP Umbrella block was present.', 'wp-health'));
             } elseif ($cleanReason === 'not_writable') {
                 $cleanMessage = __('The .htaccess file is not writable. Remove the block manually or fix the file permissions.', 'wp-health');
             } else {
@@ -352,7 +354,7 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 					</td>
 				</tr>
 				<tr>
-					<th scope="row"><?php echo esc_html__('WP Umbrella block', 'wp-health'); ?></th>
+					<th scope="row"><?php echo esc_html($whiteLabelService->brand(__('WP Umbrella block', 'wp-health'))); ?></th>
 					<td>
 						<span style="display:inline-block;padding:1px 8px;border-radius:10px;font-size:11px;font-weight:600;<?php echo $htaccessHasBlock ? 'background:#edf7ed;color:#1e6b23;' : 'background:#f0f0f1;color:#646970;'; ?>"><?php echo $htaccessHasBlock ? esc_html__('Present', 'wp-health') : esc_html__('Not present', 'wp-health'); ?></span>
 					</td>
@@ -369,7 +371,7 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 		<form method="post" action="<?php echo admin_url('admin-post.php'); ?>" novalidate="novalidate" style="margin-top:12px;">
 			<?php wp_nonce_field(HtaccessClean::NONCE); ?>
 			<input type="hidden" name="action" value="<?php echo esc_attr(HtaccessClean::ACTION); ?>" />
-			<?php submit_button(esc_html__('Clean WP Umbrella block', 'wp-health'), 'delete', 'submit', false, $htaccessHasBlock && $hardeningCanEditNetworkKeys ? null : ['disabled' => 'disabled']); ?>
+			<?php submit_button(esc_html($whiteLabelService->brand(__('Clean WP Umbrella block', 'wp-health'))), 'delete', 'submit', false, $htaccessHasBlock && $hardeningCanEditNetworkKeys ? null : ['disabled' => 'disabled']); ?>
 		</form>
 	</div>
 
@@ -381,7 +383,7 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 			<div class="wpu-support-action-info">
 				<strong><?php echo esc_html__('Test ping', 'wp-health'); ?></strong>
 				<p class="description">
-					<?php echo esc_html__('Send a signed request to WP Umbrella and report the HTTP status and round-trip time. Useful when you suspect a connection or authentication issue.', 'wp-health'); ?>
+					<?php echo esc_html($whiteLabelService->brand(__('Send a signed request to WP Umbrella and report the HTTP status and round-trip time. Useful when you suspect a connection or authentication issue.', 'wp-health'))); ?>
 				</p>
 				<?php if (is_array($lastPing)) : ?>
 					<?php
@@ -444,16 +446,16 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 		<h2><?php echo esc_html__('Maintenance', 'wp-health'); ?></h2>
 		<div class="wpu-support-action" id="wpu-repair" data-paired="<?php echo $isConnected ? '1' : '0'; ?>" data-has-api-key="<?php echo $hasApiKey ? '1' : '0'; ?>">
 			<div class="wpu-support-action-info">
-				<strong><?php echo esc_html__('Reconnect to WP Umbrella', 'wp-health'); ?></strong>
+				<strong><?php echo esc_html($whiteLabelService->brand(__('Reconnect to WP Umbrella', 'wp-health'))); ?></strong>
 				<p class="description wpu-repair-message">
 					<?php if ($isConnected) : ?>
-						<?php echo esc_html__('This site is connected to WP Umbrella.', 'wp-health'); ?>
+						<?php echo esc_html($whiteLabelService->brand(__('This site is connected to WP Umbrella.', 'wp-health'))); ?>
 					<?php elseif ($canRepair) : ?>
 						<?php echo esc_html__('This site has a valid API key but is not yet connected. Click to retry the connection.', 'wp-health'); ?>
 					<?php elseif ($hasApiKey) : ?>
-						<?php echo esc_html__('This site is not connected to WP Umbrella. Regenerate the connection credentials below to reconnect it.', 'wp-health'); ?>
+						<?php echo esc_html($whiteLabelService->brand(__('This site is not connected to WP Umbrella. Regenerate the connection credentials below to reconnect it.', 'wp-health'))); ?>
 					<?php else : ?>
-						<?php echo esc_html__('This site has no API key configured. Reinstall WP Umbrella from your account dashboard.', 'wp-health'); ?>
+						<?php echo esc_html($whiteLabelService->brand(__('This site has no API key configured. Reinstall WP Umbrella from your account dashboard.', 'wp-health'))); ?>
 					<?php endif; ?>
 				</p>
 			</div>
@@ -468,7 +470,7 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 			<?php if (wp_umbrella_get_key_state() === 'new') : ?>
 				<div class="wpu-support-action-info">
 					<strong><?php echo esc_html__('Secret Token', 'wp-health'); ?></strong>
-					<p class="description"><?php echo esc_html__('This site uses signed requests (signature-only), so the secret token no longer controls the connection and regenerating it has no effect. To rotate credentials, regenerate the signing key from your WP Umbrella account.', 'wp-health'); ?></p>
+					<p class="description"><?php echo esc_html($whiteLabelService->brand(__('This site uses signed requests (signature-only), so the secret token no longer controls the connection and regenerating it has no effect. To rotate credentials, regenerate the signing key from your WP Umbrella account.', 'wp-health'))); ?></p>
 				</div>
 				<div class="wpu-support-action-btn">
 					<?php submit_button(esc_html__('Regenerate', 'wp-health'), 'secondary', 'submit', false, ['disabled' => 'disabled']); ?>
@@ -476,7 +478,7 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 			<?php else : ?>
 				<div class="wpu-support-action-info">
 					<strong><?php echo esc_html__('Regenerate connection credentials', 'wp-health'); ?></strong>
-					<p class="description"><?php echo esc_html__('Rotates all of this site\'s security credentials: a brand-new secret token AND a brand-new signing key are generated, then the site is reconnected to WP Umbrella. Use this if you suspect the credentials were leaked. Your data and settings are untouched.', 'wp-health'); ?></p>
+					<p class="description"><?php echo esc_html($whiteLabelService->brand(__('Rotates all of this site\'s security credentials: a brand-new secret token AND a brand-new signing key are generated, then the site is reconnected to WP Umbrella. Use this if you suspect the credentials were leaked. Your data and settings are untouched.', 'wp-health'))); ?></p>
 				</div>
 				<div class="wpu-support-action-btn">
 					<form method="post" action="<?php echo admin_url('admin-post.php'); ?>" novalidate="novalidate">
@@ -491,7 +493,7 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 			<div class="wpu-support-action-info">
 				<strong><?php echo esc_html__('Clean redirects', 'wp-health'); ?></strong>
 				<p class="description">
-					<?php echo esc_html__('Remove all redirect rules. They will be re-synced from WP Umbrella.', 'wp-health'); ?>
+					<?php echo esc_html($whiteLabelService->brand(__('Remove all redirect rules. They will be re-synced from WP Umbrella.', 'wp-health'))); ?>
 					<br /><strong><?php echo esc_html(sprintf(__('%d redirect rules', 'wp-health'), $redirectsCount)); ?></strong>
 				</p>
 			</div>
@@ -507,7 +509,7 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 			<div class="wpu-support-action-info">
 				<strong><?php echo esc_html__('Clean activity log buffer', 'wp-health'); ?></strong>
 				<p class="description">
-					<?php echo esc_html__('Drop all events currently buffered on this site that have not been synced to WP Umbrella yet. Cleared events are lost.', 'wp-health'); ?>
+					<?php echo esc_html($whiteLabelService->brand(__('Drop all events currently buffered on this site that have not been synced to WP Umbrella yet. Cleared events are lost.', 'wp-health'))); ?>
 					<br /><strong><?php echo esc_html(sprintf(__('%d buffered events', 'wp-health'), $activityLogBufferCount)); ?></strong>
 				</p>
 			</div>
@@ -521,9 +523,9 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 		</div>
 		<div class="wpu-support-action">
 			<div class="wpu-support-action-info">
-				<strong><?php echo esc_html__('Clear WP Umbrella cache', 'wp-health'); ?></strong>
+				<strong><?php echo esc_html($whiteLabelService->brand(__('Clear WP Umbrella cache', 'wp-health'))); ?></strong>
 				<p class="description">
-					<?php echo esc_html__('Clear cached data stored by WP Umbrella (white label settings, etc) and refresh WordPress\' cached PHP version check. Useful when your white label customisations are not reflected, or when the PHP version recommendation looks out of date.', 'wp-health'); ?>
+					<?php echo esc_html($whiteLabelService->brand(__('Clear cached data stored by WP Umbrella (white label settings, etc) and refresh WordPress\' cached PHP version check. Useful when your white label customisations are not reflected, or when the PHP version recommendation looks out of date.', 'wp-health'))); ?>
 				</p>
 			</div>
 			<div class="wpu-support-action-btn">
@@ -567,7 +569,7 @@ if ($wpdb->get_var($wpdb->prepare("SHOW TABLES LIKE %s", $activityLogBufferTable
 				spinner.style.display = 'none';
 				if (json && json.success) {
 					label.textContent = <?php echo wp_json_encode(__('Connected', 'wp-health')); ?>;
-					message.textContent = <?php echo wp_json_encode(__('This site is connected to WP Umbrella.', 'wp-health')); ?>;
+					message.textContent = <?php echo wp_json_encode($whiteLabelService->brand(__('This site is connected to WP Umbrella.', 'wp-health')), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT); ?>;
 					btn.disabled = true;
 				} else {
 					var reason = json && json.data && json.data.message

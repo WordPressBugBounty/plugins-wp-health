@@ -24,19 +24,33 @@ class WpFormsLicenseDetector extends AbstractLicenseDetector
     {
         $license = get_option('wpforms_license');
 
-        if (empty($license) || !is_array($license)) {
-            return null;
+        if (!is_array($license)) {
+            $license = [];
         }
 
-        $licenseKey = $license['key'] ?? '';
+        $storedKey = $license['key'] ?? '';
+        $licenseKey = defined('WPFORMS_LICENSE_KEY') && WPFORMS_LICENSE_KEY
+            ? (string) WPFORMS_LICENSE_KEY
+            : (is_scalar($storedKey) ? (string) $storedKey : '');
 
         if (empty($licenseKey)) {
             return null;
         }
 
-        $status = $this->normalizeStatus($license['type'] ?? '');
+        if (!empty($license['is_expired'])) {
+            $status = LicenseStatus::EXPIRED;
+        } elseif (!empty($license['is_disabled'])) {
+            $status = LicenseStatus::DISABLED;
+        } elseif (!empty($license['is_invalid'])) {
+            $status = LicenseStatus::INVALID;
+        } elseif (!empty($license['type'])) {
+            $status = LicenseStatus::VALID;
+        } else {
+            $status = LicenseStatus::UNKNOWN;
+        }
 
         return $this->buildLicenseData($licenseKey, $status, [
+            'license_expires' => $license['expires'] ?? null,
             'extra_data' => [
                 'license_type' => $license['type'] ?? null,
             ],

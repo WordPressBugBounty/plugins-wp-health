@@ -47,7 +47,7 @@ class Option implements ExecuteHooksBackend, ActivationHook, DeactivationHook
             return;
         }
 
-        if (!current_user_can('manage_options')) {
+        if (!wp_umbrella_current_user_can_manage_settings()) {
             wp_redirect(admin_url());
             return;
         }
@@ -112,13 +112,13 @@ class Option implements ExecuteHooksBackend, ActivationHook, DeactivationHook
 
         $this->optionService->setOptions($options);
 
-        $redirect = '/options-general.php?page=wp-umbrella-settings&support=1';
+        $args = ['support' => 1];
 
         if ($locked && $this->credentialsDiffer($options, $candidate)) {
-            $redirect .= '&credentials=locked';
+            $args['credentials'] = 'locked';
         }
 
-        wp_redirect(admin_url($redirect));
+        wp_redirect(wp_umbrella_get_service('SettingsPage')->getUrl($args));
         return;
     }
 
@@ -169,7 +169,7 @@ class Option implements ExecuteHooksBackend, ActivationHook, DeactivationHook
 
     public function repairAjax()
     {
-        if (!current_user_can('manage_options')) {
+        if (!wp_umbrella_current_user_can_manage_settings()) {
             wp_send_json_error(['message' => __('Forbidden.', 'wp-health')], 403);
         }
 
@@ -211,7 +211,7 @@ class Option implements ExecuteHooksBackend, ActivationHook, DeactivationHook
             return;
         }
 
-        if (!current_user_can('manage_options')) {
+        if (!wp_umbrella_current_user_can_manage_settings()) {
             wp_redirect(admin_url());
             return;
         }
@@ -222,12 +222,12 @@ class Option implements ExecuteHooksBackend, ActivationHook, DeactivationHook
         }
 
         if (!self::canWriteCredentials()) {
-            wp_redirect(admin_url('/options-general.php?page=wp-umbrella-settings&support=1&credentials=locked_regenerate'));
+            wp_redirect(wp_umbrella_get_service('SettingsPage')->getUrl(['support' => 1, 'credentials' => 'locked_regenerate']));
             return;
         }
 
         if (wp_umbrella_get_key_state() === 'new') {
-            wp_redirect(admin_url('/options-general.php?page=wp-umbrella-settings&support=1'));
+            wp_redirect(wp_umbrella_get_service('SettingsPage')->getUrl(['support' => 1]));
             return;
         }
 
@@ -260,13 +260,13 @@ class Option implements ExecuteHooksBackend, ActivationHook, DeactivationHook
 
         if (!is_array($responseValidateSecret) || !isset($responseValidateSecret['success'])) {
             $this->rollbackSecretToken($options, $previousSecretToken, $wasNewHash);
-            wp_redirect(admin_url('/options-general.php?page=wp-umbrella-settings&support=1'));
+            wp_redirect(wp_umbrella_get_service('SettingsPage')->getUrl(['support' => 1]));
             return;
         }
 
         if (!$responseValidateSecret['success']) {
             $this->rollbackSecretToken($options, $previousSecretToken, $wasNewHash);
-            wp_redirect(admin_url('/options-general.php?page=wp-umbrella-settings&support=1'));
+            wp_redirect(wp_umbrella_get_service('SettingsPage')->getUrl(['support' => 1]));
             return;
         }
 
@@ -288,7 +288,7 @@ class Option implements ExecuteHooksBackend, ActivationHook, DeactivationHook
         }
 
         wp_umbrella_get_service('Option')->setOptions($options);
-        wp_redirect(admin_url('/options-general.php?page=wp-umbrella-settings&support=1'));
+        wp_redirect(wp_umbrella_get_service('SettingsPage')->getUrl(['support' => 1]));
         return;
     }
 }

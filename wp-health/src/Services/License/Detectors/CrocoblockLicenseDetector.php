@@ -86,19 +86,36 @@ class CrocoblockLicenseDetector extends AbstractLicenseDetector
             return null;
         }
 
-        // The license-list contains one or more license entries
-        // Each entry has: licenseStatus, licenseDetails, plugins
-        $firstLicense = reset($licenseList);
-        $licenseKey = key($licenseList) ?: '';
+        $selected = null;
 
-        if (empty($firstLicense) || !is_array($firstLicense)) {
+        foreach ($licenseList as $key => $license) {
+            if (!is_array($license)) {
+                continue;
+            }
+
+            $details = is_array($license['licenseDetails'] ?? null) ? $license['licenseDetails'] : [];
+            $plugins = is_array($details['plugins'] ?? null) ? $details['plugins'] : [];
+
+            if (!empty($plugins) && !array_key_exists($this->pluginSlug, $plugins)) {
+                continue;
+            }
+
+            $status = $this->resolveStatus($license, $details);
+
+            if ($selected === null || ($selected['status'] !== LicenseStatus::VALID && $status === LicenseStatus::VALID)) {
+                $selected = ['key' => (string) $key, 'status' => $status, 'details' => $details, 'plugins' => $plugins];
+            }
+        }
+
+        if ($selected === null) {
             return null;
         }
 
-        $status = $this->normalizeStatus($firstLicense['licenseStatus'] ?? 'unknown');
-        $details = $firstLicense['licenseDetails'] ?? [];
+        $licenseKey = $selected['key'];
+        $status = $selected['status'];
+        $details = $selected['details'];
         $expires = $details['expire'] ?? null;
-        $plugins = $firstLicense['plugins'] ?? [];
+        $plugins = $selected['plugins'];
 
         return $this->buildLicenseData($licenseKey, $status, [
             'license_expires' => $expires,
@@ -107,5 +124,30 @@ class CrocoblockLicenseDetector extends AbstractLicenseDetector
                 'site_url' => $details['site_url'] ?? null,
             ],
         ]);
+    }
+
+    /**
+     * @param array $license
+     * @param array $details
+     * @return string
+     */
+    protected function resolveStatus(array $license, array $details): string
+    {
+        $status = $this->normalizeStatus(is_string($license['licenseStatus'] ?? null) ? $license['licenseStatus'] : 'unknown');
+        $expire = $details['expire'] ?? '';
+
+        if (
+            $status === LicenseStatus::VALID
+            && is_string($expire)
+            && !in_array($expire, ['', '0000-00-00 00:00:00', '1000-01-01 00:00:00', 'lifetime'], true)
+        ) {
+            $expireTime = strtotime($expire);
+
+            if ($expireTime !== false && $expireTime < time()) {
+                return LicenseStatus::EXPIRED;
+            }
+        }
+
+        return $status;
     }
 }

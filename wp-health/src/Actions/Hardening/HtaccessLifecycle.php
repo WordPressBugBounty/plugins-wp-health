@@ -150,7 +150,9 @@ class HtaccessLifecycle implements ActivationHook, DeactivationHook, ExecuteHook
     public function deactivate()
     {
         if ($this->ownsRootHtaccess()) {
-            wp_umbrella_get_service('HtaccessFile')->cleanUmbrellaBlock();
+            if ($this->canEditNetworkScopedKeys()) {
+                wp_umbrella_get_service('HtaccessFile')->cleanUmbrellaBlock();
+            }
         } else {
             wp_umbrella_get_service('HtaccessFile')->cleanUploadsBlock();
         }

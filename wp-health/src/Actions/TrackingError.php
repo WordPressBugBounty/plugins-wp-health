@@ -1,6 +1,7 @@
 <?php
 namespace WPUmbrella\Actions;
 
+use WPUmbrella\Actions\Scheduling\RecurringChain;
 use WPUmbrella\Core\Hooks\DeactivationHook;
 use WPUmbrella\Core\Hooks\ExecuteHooks;
 
@@ -27,29 +28,23 @@ class TrackingError implements ExecuteHooks, DeactivationHook
 
     public function schedule()
     {
-        if (!function_exists('as_next_scheduled_action') || !function_exists('as_schedule_recurring_action')) {
+        if (!function_exists('as_get_scheduled_actions') || !function_exists('as_schedule_recurring_action')) {
+            return;
+        }
+
+        if (!RecurringChain::claimCheck(self::ACTION_HOOK)) {
             return;
         }
 
         if (!get_option('wp_health_allow_tracking')) {
-            $this->unschedule();
+            RecurringChain::cancel(self::ACTION_HOOK);
 
-            return;
-        }
-
-        if (false !== as_next_scheduled_action(self::ACTION_HOOK, [], self::GROUP)) {
             return;
         }
 
         // Spread the fleet over the minute instead of having every install
         // hit the API on the same second.
-        as_schedule_recurring_action(
-            time() + mt_rand(0, 60),
-            self::INTERVAL_SECONDS,
-            self::ACTION_HOOK,
-            [],
-            self::GROUP
-        );
+        RecurringChain::ensureSingle(self::ACTION_HOOK, self::GROUP, self::INTERVAL_SECONDS, time() + mt_rand(0, 60));
     }
 
     public function unschedule()
@@ -58,7 +53,8 @@ class TrackingError implements ExecuteHooks, DeactivationHook
             return;
         }
 
-        as_unschedule_all_actions(self::ACTION_HOOK, [], self::GROUP);
+        RecurringChain::cancel(self::ACTION_HOOK);
+        RecurringChain::forgetCheck(self::ACTION_HOOK);
     }
 
     public function deactivate()

@@ -47,10 +47,17 @@ $wpUmbrellaOptions = [
     'wp_umbrella_last_test_ping',
     'wp_umbrella_tls_probe',
     'wp_umbrella_client_ip_shadow',
+    'wp_umbrella_auth_shadow',
     'wp_umbrella_tls_fallback',
+    'wp_umbrella_api_endpoints',
     'wp_umbrella_transient_update_plugins',
     'wp_umbrella_transient_update_themes',
     'wp_umbrella_admin_update_plugins',
+    'wp_umbrella_settings_page_slug',
+    'wp_umbrella_white_label_snapshot',
+    'wp_umbrella_connection_state',
+    'wp_umbrella_project_setup',
+    'wp_umbrella_local_override',
 ];
 
 $wpUmbrellaTransients = [
@@ -136,6 +143,65 @@ $wpUmbrellaUploadFiles = [
 $wpUmbrellaUploadGuard = 'index.php';
 
 $wpUmbrellaUploadGuardContents = '<?php // Silence is golden.';
+
+$wpUmbrellaUploadDenyGuard = '.htaccess';
+
+$wpUmbrellaActionGroups = [
+    'umbrella_errors',
+    'umbrella_sizes',
+    'umbrella_tls',
+    'wp-umbrella',
+];
+
+$wpUmbrellaActionChunk = 500;
+
+$wpUmbrellaActionLimit = 20000;
+
+$wpUmbrellaModules = [
+    'cloner.php' => "define('UMBRELLA_BACKUP_KEY'",
+    'restore.php' => "define('UMBRELLA_RESTORE_KEY'",
+];
+
+$wpUmbrellaModuleMaxBytes = 16777216;
+
+$wpUmbrellaModuleLeftovers = [
+    'cloner_error_log',
+    'cloner_error_log.php',
+    'cloner_attempts',
+    'restore_error_log',
+    'restore_error_log.php',
+    'restore_attempts',
+];
+
+$wpUmbrellaScratchDirectories = [
+    'umb_database',
+    'umb_checksum',
+    'umb_restore',
+];
+
+$wpUmbrellaUpgradeTempBackup = 'umbrella-upgrade-temp-backup';
+
+$wpUmbrellaRemoveTree = function ($path) use (&$wpUmbrellaRemoveTree) {
+    if (is_link($path) || is_file($path)) {
+        return @unlink($path);
+    }
+
+    if (!is_dir($path)) {
+        return true;
+    }
+
+    $entries = @scandir($path);
+
+    if (!is_array($entries)) {
+        return false;
+    }
+
+    foreach (array_diff($entries, ['.', '..']) as $entry) {
+        $wpUmbrellaRemoveTree($path . DIRECTORY_SEPARATOR . $entry);
+    }
+
+    return @rmdir($path);
+};
 
 $wpUmbrellaOptionSweepLimit = 5000;
 
@@ -241,9 +307,48 @@ try {
         delete_site_option('wp_umbrella_hardening_mask_login_errors');
         delete_site_option('wp_umbrella_hardening_htaccess_umbrella_block');
         delete_site_option('wp_umbrella_network_uuid');
+        delete_site_option('wp_umbrella_filesystem_direct_until');
     }
 } catch (\Throwable $e) {
     error_log('WP Umbrella uninstall, network options: ' . $e->getMessage());
+}
+
+$wpUmbrellaModuleRoots = [];
+
+try {
+    $wpUmbrellaRootCandidates = [ABSPATH];
+
+    if (defined('WP_CONTENT_DIR')) {
+        $wpUmbrellaRootCandidates[] = dirname(rtrim(WP_CONTENT_DIR, '/\\'));
+        $wpUmbrellaRootCandidates[] = rtrim(WP_CONTENT_DIR, '/\\') . '/uploads';
+    }
+
+    if (!file_exists(rtrim(ABSPATH, '/\\') . '/wp-config.php')) {
+        $wpUmbrellaRootCandidates[] = dirname(rtrim(ABSPATH, '/\\'));
+    }
+
+    if (function_exists('apply_filters')) {
+        $wpUmbrellaRootCandidates[] = apply_filters('wp_umbrella_backup_root_module', ABSPATH, null);
+        $wpUmbrellaRootCandidates[] = apply_filters('wp_umbrella_backup_default_source', ABSPATH, null);
+    }
+
+    foreach ($wpUmbrellaRootCandidates as $wpUmbrellaRootCandidate) {
+        if (!is_string($wpUmbrellaRootCandidate) || $wpUmbrellaRootCandidate === '') {
+            continue;
+        }
+
+        $wpUmbrellaRealRoot = realpath($wpUmbrellaRootCandidate);
+
+        if ($wpUmbrellaRealRoot === false || !is_dir($wpUmbrellaRealRoot)) {
+            continue;
+        }
+
+        $wpUmbrellaModuleRoots[$wpUmbrellaRealRoot] = rtrim($wpUmbrellaRealRoot, '/\\') . DIRECTORY_SEPARATOR;
+    }
+
+    $wpUmbrellaModuleRoots = array_values($wpUmbrellaModuleRoots);
+} catch (\Throwable $e) {
+    error_log('WP Umbrella uninstall, backup module roots: ' . $e->getMessage());
 }
 
 $wpUmbrellaSiteIds = [0];
@@ -315,10 +420,68 @@ foreach ($wpUmbrellaSiteIds as $wpUmbrellaSiteId) {
         error_log('WP Umbrella uninstall, htaccess: ' . $e->getMessage());
     }
 
+    if ($wpUmbrellaSiteId === 0) {
+        try {
+            foreach ($wpUmbrellaModuleRoots as $wpUmbrellaModuleRoot) {
+                foreach ($wpUmbrellaModules as $wpUmbrellaModule => $wpUmbrellaModuleMarker) {
+                    $wpUmbrellaModulePath = $wpUmbrellaModuleRoot . $wpUmbrellaModule;
+
+                    if (is_link($wpUmbrellaModulePath) || !is_file($wpUmbrellaModulePath)) {
+                        continue;
+                    }
+
+                    $wpUmbrellaModuleContents = @file_get_contents($wpUmbrellaModulePath, false, null, 0, $wpUmbrellaModuleMaxBytes);
+
+                    if (!is_string($wpUmbrellaModuleContents) || strpos($wpUmbrellaModuleContents, $wpUmbrellaModuleMarker) === false) {
+                        continue;
+                    }
+
+                    $wpUmbrellaModuleHandle = @fopen($wpUmbrellaModulePath, 'r+');
+
+                    if ($wpUmbrellaModuleHandle !== false) {
+                        @ftruncate($wpUmbrellaModuleHandle, 0);
+                        @fclose($wpUmbrellaModuleHandle);
+                    }
+
+                    @unlink($wpUmbrellaModulePath);
+                }
+
+                foreach ($wpUmbrellaModuleLeftovers as $wpUmbrellaModuleLeftover) {
+                    $wpUmbrellaModulePath = $wpUmbrellaModuleRoot . $wpUmbrellaModuleLeftover;
+
+                    if (is_link($wpUmbrellaModulePath) || is_file($wpUmbrellaModulePath)) {
+                        @unlink($wpUmbrellaModulePath);
+                    }
+                }
+
+                foreach ([$wpUmbrellaModuleRoot, $wpUmbrellaModuleRoot . 'wp-content' . DIRECTORY_SEPARATOR] as $wpUmbrellaScratchRoot) {
+                    foreach ($wpUmbrellaScratchDirectories as $wpUmbrellaScratchName) {
+                        $wpUmbrellaScratchPaths = array_merge(
+                            [$wpUmbrellaScratchRoot . $wpUmbrellaScratchName],
+                            (array) glob($wpUmbrellaScratchRoot . $wpUmbrellaScratchName . '-*', GLOB_ONLYDIR)
+                        );
+
+                        foreach ($wpUmbrellaScratchPaths as $wpUmbrellaScratchPath) {
+                            if (is_string($wpUmbrellaScratchPath) && is_dir($wpUmbrellaScratchPath)) {
+                                $wpUmbrellaRemoveTree($wpUmbrellaScratchPath);
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('WP Umbrella uninstall, backup modules: ' . $e->getMessage());
+        }
+    }
+
     try {
         $wpUmbrellaUploads = wp_upload_dir(null, false);
 
-        if (is_array($wpUmbrellaUploads) && !empty($wpUmbrellaUploads['basedir'])) {
+        if (
+            is_array($wpUmbrellaUploads)
+            && !empty($wpUmbrellaUploads['basedir'])
+            && !is_link(rtrim($wpUmbrellaUploads['basedir'], '/\\') . '/wp-umbrella')
+        ) {
             $wpUmbrellaDir = rtrim($wpUmbrellaUploads['basedir'], '/\\') . '/wp-umbrella';
 
             foreach ($wpUmbrellaUploadFiles as $wpUmbrellaUploadFile) {
@@ -332,16 +495,29 @@ foreach ($wpUmbrellaSiteIds as $wpUmbrellaSiteId) {
             $wpUmbrellaLeftOver = @scandir($wpUmbrellaDir);
 
             if (is_array($wpUmbrellaLeftOver)) {
-                $wpUmbrellaLeftOver = array_diff($wpUmbrellaLeftOver, ['.', '..', $wpUmbrellaUploadGuard]);
+                $wpUmbrellaLeftOver = array_diff($wpUmbrellaLeftOver, ['.', '..', $wpUmbrellaUploadGuard, $wpUmbrellaUploadDenyGuard]);
                 $wpUmbrellaGuardPath = $wpUmbrellaDir . '/' . $wpUmbrellaUploadGuard;
+                $wpUmbrellaDenyGuardPath = $wpUmbrellaDir . '/' . $wpUmbrellaUploadDenyGuard;
 
                 if (empty($wpUmbrellaLeftOver)) {
-                    if (file_exists($wpUmbrellaGuardPath)) {
+                    $wpUmbrellaDenyGuardContents = is_file($wpUmbrellaDenyGuardPath) && !is_link($wpUmbrellaDenyGuardPath) ? @file_get_contents($wpUmbrellaDenyGuardPath) : false;
+
+                    if (file_exists($wpUmbrellaGuardPath) || is_link($wpUmbrellaGuardPath)) {
                         @unlink($wpUmbrellaGuardPath);
                     }
 
+                    if (file_exists($wpUmbrellaDenyGuardPath) || is_link($wpUmbrellaDenyGuardPath)) {
+                        @unlink($wpUmbrellaDenyGuardPath);
+                    }
+
                     if (!@rmdir($wpUmbrellaDir) && is_dir($wpUmbrellaDir)) {
-                        @file_put_contents($wpUmbrellaGuardPath, $wpUmbrellaUploadGuardContents);
+                        if (!is_link($wpUmbrellaGuardPath)) {
+                            @file_put_contents($wpUmbrellaGuardPath, $wpUmbrellaUploadGuardContents);
+                        }
+
+                        if (is_string($wpUmbrellaDenyGuardContents)) {
+                            @file_put_contents($wpUmbrellaDenyGuardPath, $wpUmbrellaDenyGuardContents);
+                        }
                     }
                 }
             }
@@ -378,6 +554,116 @@ foreach ($wpUmbrellaSiteIds as $wpUmbrellaSiteId) {
         }
     } catch (\Throwable $e) {
         error_log('WP Umbrella uninstall, scheduled actions: ' . $e->getMessage());
+    }
+
+    try {
+        global $wpdb;
+
+        $wpUmbrellaAsActions = $wpdb->prefix . 'actionscheduler_actions';
+        $wpUmbrellaAsLogs = $wpdb->prefix . 'actionscheduler_logs';
+        $wpUmbrellaAsGroups = $wpdb->prefix . 'actionscheduler_groups';
+
+        $wpUmbrellaAsHasTable = function ($table) use ($wpdb) {
+            return $wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) === $table;
+        };
+
+        $wpUmbrellaAsHooks = array_values(array_unique(array_map(function ($scheduledAction) {
+            return $scheduledAction[0];
+        }, $wpUmbrellaScheduledActions)));
+
+        $wpUmbrellaGroupPlaceholders = implode(', ', array_fill(0, count($wpUmbrellaActionGroups), '%s'));
+        $wpUmbrellaGroupIds = [];
+
+        if ($wpUmbrellaAsHasTable($wpUmbrellaAsGroups)) {
+            $wpUmbrellaGroupIds = array_map('intval', (array) $wpdb->get_col(
+                call_user_func_array(
+                    [$wpdb, 'prepare'],
+                    array_merge(
+                        ["SELECT group_id FROM {$wpUmbrellaAsGroups} WHERE slug IN ({$wpUmbrellaGroupPlaceholders})"],
+                        $wpUmbrellaActionGroups
+                    )
+                )
+            ));
+        }
+
+        if ($wpUmbrellaAsHasTable($wpUmbrellaAsActions)) {
+            $wpUmbrellaHasLogs = $wpUmbrellaAsHasTable($wpUmbrellaAsLogs);
+
+            $wpUmbrellaActionWhere = 'hook IN (' . implode(', ', array_fill(0, count($wpUmbrellaAsHooks), '%s')) . ')';
+            $wpUmbrellaActionArgs = $wpUmbrellaAsHooks;
+
+            if (!empty($wpUmbrellaGroupIds)) {
+                $wpUmbrellaActionWhere .= ' OR group_id IN (' . implode(', ', array_fill(0, count($wpUmbrellaGroupIds), '%d')) . ')';
+                $wpUmbrellaActionArgs = array_merge($wpUmbrellaActionArgs, $wpUmbrellaGroupIds);
+            }
+
+            $wpUmbrellaActionSelectArgs = array_merge(
+                ["SELECT action_id FROM {$wpUmbrellaAsActions} WHERE {$wpUmbrellaActionWhere} LIMIT %d"],
+                $wpUmbrellaActionArgs,
+                [$wpUmbrellaActionChunk]
+            );
+
+            $wpUmbrellaActionsDeleted = 0;
+
+            while ($wpUmbrellaActionsDeleted < $wpUmbrellaActionLimit) {
+                $wpUmbrellaActionIds = array_map('intval', (array) $wpdb->get_col(
+                    call_user_func_array([$wpdb, 'prepare'], $wpUmbrellaActionSelectArgs)
+                ));
+
+                if (empty($wpUmbrellaActionIds)) {
+                    break;
+                }
+
+                $wpUmbrellaIdPlaceholders = implode(', ', array_fill(0, count($wpUmbrellaActionIds), '%d'));
+
+                if ($wpUmbrellaHasLogs) {
+                    $wpdb->query(
+                        call_user_func_array(
+                            [$wpdb, 'prepare'],
+                            array_merge(
+                                ["DELETE FROM {$wpUmbrellaAsLogs} WHERE action_id IN ({$wpUmbrellaIdPlaceholders})"],
+                                $wpUmbrellaActionIds
+                            )
+                        )
+                    );
+                }
+
+                $wpdb->query(
+                    call_user_func_array(
+                        [$wpdb, 'prepare'],
+                        array_merge(
+                            ["DELETE FROM {$wpUmbrellaAsActions} WHERE action_id IN ({$wpUmbrellaIdPlaceholders})"],
+                            $wpUmbrellaActionIds
+                        )
+                    )
+                );
+
+                $wpUmbrellaActionsDeleted += count($wpUmbrellaActionIds);
+
+                if (count($wpUmbrellaActionIds) < $wpUmbrellaActionChunk) {
+                    break;
+                }
+
+                if ($wpUmbrellaDeadline > 0 && time() >= $wpUmbrellaDeadline) {
+                    error_log('WP Umbrella uninstall: time budget reached, scheduled action history left unfinished');
+                    break;
+                }
+            }
+        }
+
+        if (!empty($wpUmbrellaGroupIds)) {
+            $wpdb->query(
+                call_user_func_array(
+                    [$wpdb, 'prepare'],
+                    array_merge(
+                        ["DELETE FROM {$wpUmbrellaAsGroups} WHERE slug IN ({$wpUmbrellaGroupPlaceholders})"],
+                        $wpUmbrellaActionGroups
+                    )
+                )
+            );
+        }
+    } catch (\Throwable $e) {
+        error_log('WP Umbrella uninstall, scheduled action history: ' . $e->getMessage());
     }
 
     try {
@@ -463,6 +749,25 @@ foreach ($wpUmbrellaSiteIds as $wpUmbrellaSiteId) {
         }
     } catch (\Throwable $e) {
         error_log('WP Umbrella uninstall, option sweep: ' . $e->getMessage());
+    }
+
+    if ($wpUmbrellaSiteId === 0) {
+        try {
+            if (defined('WP_CONTENT_DIR')) {
+                $wpUmbrellaContentDir = realpath(WP_CONTENT_DIR);
+                $wpUmbrellaTempBackupDir = rtrim(WP_CONTENT_DIR, '/\\') . DIRECTORY_SEPARATOR . $wpUmbrellaUpgradeTempBackup;
+
+                if ($wpUmbrellaContentDir !== false && !is_link($wpUmbrellaTempBackupDir) && is_dir($wpUmbrellaTempBackupDir)) {
+                    $wpUmbrellaRealTempBackupDir = realpath($wpUmbrellaTempBackupDir);
+
+                    if ($wpUmbrellaRealTempBackupDir === $wpUmbrellaContentDir . DIRECTORY_SEPARATOR . $wpUmbrellaUpgradeTempBackup) {
+                        $wpUmbrellaRemoveTree($wpUmbrellaRealTempBackupDir);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            error_log('WP Umbrella uninstall, upgrade temp backup: ' . $e->getMessage());
+        }
     }
 
     if ($wpUmbrellaSwitched && function_exists('restore_current_blog')) {

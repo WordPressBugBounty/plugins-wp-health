@@ -458,6 +458,114 @@ abstract class Controllers
                     ],
                 ]
             ],
+            '/v1/forms' => [
+                'route' => '/forms',
+                'methods' => [
+                    [
+                        'method' => 'GET',
+                        'class' => \WPUmbrella\Controller\Forms\GetForms::class,
+                        'options' => [
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/forms/definitions' => [
+                'route' => '/forms/definitions',
+                'methods' => [
+                    [
+                        'method' => 'POST',
+                        'class' => \WPUmbrella\Controller\Forms\PostFormDefinitions::class,
+                        'options' => [
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/forms/lookup' => [
+                'route' => '/forms/lookup',
+                'methods' => [
+                    [
+                        'method' => 'GET',
+                        'class' => \WPUmbrella\Controller\Forms\GetFormLookup::class,
+                        'options' => [
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/forms/test/prepare' => [
+                'route' => '/forms/test/prepare',
+                'methods' => [
+                    [
+                        'method' => 'POST',
+                        'class' => \WPUmbrella\Controller\Forms\PrepareFormTest::class,
+                        'options' => [
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/forms/test/result' => [
+                'route' => '/forms/test/result',
+                'methods' => [
+                    [
+                        'method' => 'GET',
+                        'class' => \WPUmbrella\Controller\Forms\GetFormTestResult::class,
+                        'options' => [
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/forms/test/submit' => [
+                'route' => '/forms/test/submit',
+                'methods' => [
+                    [
+                        'method' => 'POST',
+                        'class' => \WPUmbrella\Controller\Forms\SubmitFormTest::class,
+                        'options' => [
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/checkout' => [
+                'route' => '/checkout',
+                'methods' => [
+                    [
+                        'method' => 'GET',
+                        'class' => \WPUmbrella\Controller\Forms\GetCheckout::class,
+                        'options' => [
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/mail' => [
+                'route' => '/mail',
+                'methods' => [
+                    [
+                        'method' => 'GET',
+                        'class' => \WPUmbrella\Controller\Mail\GetMail::class,
+                        'options' => [
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/mail/test' => [
+                'route' => '/mail/test',
+                'methods' => [
+                    [
+                        'method' => 'POST',
+                        'class' => \WPUmbrella\Controller\Mail\SendTestMail::class,
+                        'options' => [
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
             '/v1/resolve-urls' => [
                 'route' => '/resolve-urls',
                 'methods' => [
@@ -819,6 +927,34 @@ abstract class Controllers
                     ]
                 ]
             ],
+            '/v1/themes/single' => [
+                'route' => '/themes/single',
+                'methods' => [
+                    [
+                        'method' => 'GET',
+                        'class' => \WPUmbrella\Controller\Theme\DataSingle::class,
+                        'options' => [
+                            'prevent_active' => true,
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/install-theme' => [
+                'route' => '/install-theme',
+                'hook' => 'wp_loaded',
+                'priority' => WP_UMBRELLA_MAX_PRIORITY_HOOK,
+                'methods' => [
+                    [
+                        'method' => 'POST',
+                        'class' => \WPUmbrella\Controller\Theme\Install::class,
+                        'options' => [
+                            'prevent_active' => true,
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
             '/v1/delete-theme' => [
                 'route' => '/delete-theme',
                 'methods' => [
@@ -963,12 +1099,49 @@ abstract class Controllers
                     ],
                 ]
             ],
+            '/v1/users/sync' => [
+                'route' => '/users/sync',
+                'methods' => [
+                    [
+                        'method' => 'GET',
+                        'class' => \WPUmbrella\Controller\User\Sync::class,
+                        'options' => [
+                            'prevent_active' => true,
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
             '/v1/users/suspend' => [
                 'route' => '/users/suspend',
                 'methods' => [
                     [
                         'method' => 'POST',
                         'class' => \WPUmbrella\Controller\User\Suspend::class,
+                        'options' => [
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/users/create' => [
+                'route' => '/users/create',
+                'methods' => [
+                    [
+                        'method' => 'POST',
+                        'class' => \WPUmbrella\Controller\User\Create::class,
+                        'options' => [
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/users/delete' => [
+                'route' => '/users/delete',
+                'methods' => [
+                    [
+                        'method' => 'POST',
+                        'class' => \WPUmbrella\Controller\User\Delete::class,
                         'options' => [
                             'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
                         ]
@@ -1147,6 +1320,19 @@ abstract class Controllers
                     ],
                 ]
             ],
+            '/v1/self-uninstall' => [
+                'route' => '/self-uninstall',
+                'methods' => [
+                    [
+                        'method' => 'POST',
+                        'class' => \WPUmbrella\Controller\Options\SelfUninstall::class,
+                        'options' => [
+                            'prevent_active' => true,
+                            'permission' => Controller::PERMISSION_WITH_SIGNATURE,
+                        ]
+                    ],
+                ]
+            ],
             '/v1/signature-self-test' => [
                 'route' => '/signature-self-test',
                 'methods' => [
@@ -1171,14 +1357,6 @@ abstract class Controllers
             '/v1/login' => [
                 'route' => '/login',
                 'methods' => [
-                    [
-                        'method' => 'GET',
-                        'class' => \WPUmbrella\Controller\Login::class,
-                        'options' => [
-                            'prevent_active' => true,
-                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
-                        ]
-                    ],
                     [
                         'method' => 'POST',
                         'class' => \WPUmbrella\Controller\Login::class,

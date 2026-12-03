@@ -236,7 +236,7 @@ class ProfileSection implements ExecuteHooksBackend
 
         $class = $remaining === 0 ? 'notice notice-error' : 'notice notice-warning is-dismissible';
 
-        $message = $remaining === 0
+        $message = wp_umbrella_get_service('WhiteLabel')->brand($remaining === 0
             ? __('You have no WP Umbrella recovery codes left. Generate a new set from your profile so you can still get in if you lose your phone.', 'wp-health')
             : sprintf(
                 /* translators: %d: number of recovery codes left. */
@@ -247,7 +247,7 @@ class ProfileSection implements ExecuteHooksBackend
                     'wp-health'
                 ),
                 $remaining
-            );
+            ));
 
         printf(
             '<div class="%1$s"><p>%2$s <a href="%3$s">%4$s</a></p></div>',

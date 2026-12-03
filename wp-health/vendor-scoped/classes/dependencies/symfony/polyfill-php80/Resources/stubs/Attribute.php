@@ -9,8 +9,8 @@
  * file that was distributed with this source code.
  */
 
-#[WPUmbrellaVendor_WPUmbrellaVendor_WPUmbrellaVendor_Attribute(Attribute::TARGET_CLASS)]
-final class WPUmbrellaVendor_WPUmbrellaVendor_WPUmbrellaVendor_Attribute
+#[WPUmbrellaVendor_Attribute(Attribute::TARGET_CLASS)]
+final class WPUmbrellaVendor_Attribute
 {
     public const TARGET_CLASS = 1;
     public const TARGET_FUNCTION = 2;
