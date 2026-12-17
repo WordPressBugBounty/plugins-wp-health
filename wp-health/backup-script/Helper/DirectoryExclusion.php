@@ -16,6 +16,10 @@ if (!class_exists('UmbrellaDirectoryExclusion', false)):
 		 */
 		public static function matches($path, $excludedDir)
 		{
+			if (strlen($excludedDir) > 2 && $excludedDir[0] === '#' && substr($excludedDir, -1) === '#') {
+				return preg_match($excludedDir, DIRECTORY_SEPARATOR . trim($path, DIRECTORY_SEPARATOR)) === 1;
+			}
+
 			$rootOnly = false;
 			if (strpos($excludedDir, '^') === 0) {
 				$rootOnly = true;

@@ -137,6 +137,18 @@ class FormDefinitionStore
     }
 
     /**
+     * The shortcodes and blocks of the `embeds` of the definitions, kept with
+     * the mail hooks for the same reason: they are read on every front-end
+     * request that renders a shortcode or a block (FormRenderTracking).
+     *
+     * @return array ['shortcodes' => [name => [['integration' => string, 'attribute' => string]]], 'blocks' => [name => [...]]]
+     */
+    public function getRenderEmbeds()
+    {
+        return $this->readMailCache()['renderEmbeds'];
+    }
+
+    /**
      * @return array ['hash' => string|null, 'source' => string, 'rejected' => [['id' => string, 'reason' => string]]]
      */
     public function getStatus()
@@ -179,6 +191,7 @@ class FormDefinitionStore
             'active' => $this->activeHash(),
             'mailHooks' => $this->toMailHooks(static::$loaded['definitions']),
             'asyncActions' => $this->toAsyncActions(static::$loaded['definitions']),
+            'renderEmbeds' => $this->toRenderEmbeds(static::$loaded['definitions']),
         ];
 
         if (get_option(self::MAIL_HOOKS_OPTION, null) !== $cached) {
@@ -192,7 +205,7 @@ class FormDefinitionStore
     {
         $cached = get_option(self::MAIL_HOOKS_OPTION, null);
 
-        if (is_array($cached) && isset($cached['active'], $cached['mailHooks'], $cached['asyncActions']) && is_array($cached['mailHooks']) && is_array($cached['asyncActions']) && $cached['active'] === $this->activeHash()) {
+        if (is_array($cached) && isset($cached['active'], $cached['mailHooks'], $cached['asyncActions'], $cached['renderEmbeds']) && is_array($cached['mailHooks']) && is_array($cached['asyncActions']) && is_array($cached['renderEmbeds']) && $cached['active'] === $this->activeHash()) {
             return $cached;
         }
 
@@ -201,7 +214,27 @@ class FormDefinitionStore
         return [
             'mailHooks' => $this->toMailHooks($definitions),
             'asyncActions' => $this->toAsyncActions($definitions),
+            'renderEmbeds' => $this->toRenderEmbeds($definitions),
         ];
+    }
+
+    protected function toRenderEmbeds(array $definitions)
+    {
+        $embeds = ['shortcodes' => [], 'blocks' => []];
+
+        foreach ($definitions as $definition) {
+            foreach (!empty($definition['embeds']['shortcodes']) ? $definition['embeds']['shortcodes'] : [] as $shortcode) {
+                foreach ($shortcode['names'] as $name) {
+                    $embeds['shortcodes'][$name][] = ['integration' => $definition['integration'], 'attribute' => $shortcode['attribute']];
+                }
+            }
+
+            foreach (!empty($definition['embeds']['blocks']) ? $definition['embeds']['blocks'] : [] as $block) {
+                $embeds['blocks'][$block['name']][] = ['integration' => $definition['integration'], 'attribute' => $block['attribute']];
+            }
+        }
+
+        return $embeds;
     }
 
     protected function toMailHooks(array $definitions)

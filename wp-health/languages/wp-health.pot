@@ -1728,3 +1728,27 @@ msgstr ""
 #: templates/admin/components/settings-config.php
 msgid "Your server could not verify the security certificate of WP Umbrella, so the connection was stopped to keep your site safe. This usually means the list of trusted certificates or the OpenSSL version on your server is out of date. Ask your host to update them, then try again. If it keeps happening, contact our support."
 msgstr ""
+
+#: templates/admin/pages/_support.php
+msgid "Approve new administrators"
+msgstr ""
+
+#: templates/admin/pages/_support.php
+msgid "A new administrator account has no administrator rights until it is approved from WP Umbrella. The administrators already on the site when this is turned on are approved."
+msgstr ""
+
+#: templates/admin/pages/_support.php
+msgid "Block commonly targeted usernames"
+msgstr ""
+
+#: templates/admin/pages/_support.php
+msgid "Refuses usernames attackers try first, such as admin or administrator, when an account is created."
+msgstr ""
+
+#: templates/admin/pages/_support.php
+msgid "Disable random post redirects (WordPress 7.2+)"
+msgstr ""
+
+#: templates/admin/pages/_support.php
+msgid "Turns off the /random/ addresses and the ?random parameter that send visitors to a random post."
+msgstr ""

@@ -18,6 +18,12 @@ if (!class_exists('UmbrellaStreamDatabaseStep', false)):
         /** @var int */
         protected $tablesDumped = 0;
 
+        /** @var array|null */
+        protected $partial = null;
+
+        /** @var string */
+        protected $partsDumpClass = 'UmbrellaTablePartsDump';
+
         /** @var UmbrellaCleanup|null */
         protected static $pendingCleanup = null;
 
@@ -65,6 +71,7 @@ if (!class_exists('UmbrellaStreamDatabaseStep', false)):
                     ));
                     $this->offset = $this->resumeIndex($stepContext->getCursor());
                     $this->nextTable = $this->offset;
+                    $this->partial = $this->partialAt($stepContext->getCursor());
 
                     if ($this->offset < count($this->tables)) {
                         $this->dump($context);
@@ -102,16 +109,136 @@ if (!class_exists('UmbrellaStreamDatabaseStep', false)):
                 'send_to' => 'websocket',
             ]);
 
-            $databaseBackup = new UmbrellaDatabaseBackup([
-                'context' => $context,
-                'connection' => $this->connection,
-                'socket' => $this->socket,
-            ]);
-            $databaseBackup->backup(array_slice($this->tables, $this->offset));
+            foreach (array_slice($this->tables, $this->offset) as $key => $table) {
+                $this->dumpTable($context, $key, $table);
+            }
 
             $this->socket->sendStructuredLog(UmbrellaBackupLogCode::BACKUP_SEND_DATABASE_END, [
                 'from' => 'websocket',
             ]);
+        }
+
+        /**
+         * @param UmbrellaContext $context
+         * @param int $key
+         * @param array $table
+         */
+        protected function dumpTable($context, $key, $table)
+        {
+            global $startTimer, $safeTimeLimit;
+
+            if (time() - $startTimer >= $safeTimeLimit) {
+                throw new UmbrellaDatabasePreventMaxExecutionTime($key);
+            }
+
+            if (!$this->connection->ping()) {
+                $this->socket->sendLog('MySQL connection lost, attempting to reconnect...');
+                if (!$this->connection->reconnect()) {
+                    $this->socket->sendLog('MySQL reconnection failed', true);
+                    throw new UmbrellaException('Failed to reconnect to MySQL after connection loss', 'db_reconnect_failed');
+                }
+                $this->socket->sendLog('MySQL reconnection successful');
+            }
+
+            $this->socket->sendDatabaseTable($table['name']);
+            $table['columns'] = UmbrellaDatabaseFunction::getTableColumns($this->connection, $table['name']);
+            $limits = $context->getMaximumLinesByTableByBatch();
+            $batchSize = isset($limits[$table['name']]) ? (int) $limits[$table['name']] : 0;
+            $index = $this->offset + $key;
+            $signature = UmbrellaTablePartsDump::columnsSignature($table['columns']);
+            $started = $this->partial !== null && $this->partial['index'] === $index;
+            $resume = $started && isset($this->partial['columns']) && $this->partial['columns'] === $signature ? $this->partial : null;
+            $dump = null;
+
+            try {
+                $dump = new $this->partsDumpClass(
+                    $this->connection,
+                    $this->socket,
+                    $table,
+                    $context->getRootDatabaseBackupDirectory() . DIRECTORY_SEPARATOR . $table['name'] . '.sql'
+                );
+
+                if ($context->getIsSqlPartitioned()) {
+                    $dump->partitionFilesAt((int) ($context->getMaxMoPerFile() * 1024 * 1024));
+                }
+
+                $size = $dump->dump($resume, $batchSize, $context->getIntervalBetweenBatch(), function ($next) use ($index, $signature) {
+                    $this->partial = array_merge(['index' => $index], $next, ['columns' => $signature]);
+                    $this->socket->sendAcknowledgedStepProgress($this->cursorAt($index));
+                });
+
+                if ($size === false && $started) {
+                    throw new UmbrellaException('File handle in error: ' . $table['name'], 'table_dump_interrupted');
+                }
+
+                if ($size === false) {
+                    $this->socket->sendLog('File handle in error: ' . $table['name'], true);
+                    $this->socket->sendDatabaseErrorDump($table['name'], 'File handle in error');
+                    $this->socket->sendTelemetryCounter('backup.db.table.file_handle_error', [
+                        'requestId' => $context->getRequestId(),
+                        'origin' => 'plugin',
+                        'name' => $table['name'],
+                    ]);
+
+                    return;
+                }
+
+                $this->socket->sendTelemetryCounter('backup.db.table', [
+                    'requestId' => $context->getRequestId(),
+                    'origin' => 'plugin',
+                    'name' => $table['name'],
+                    'size' => $size,
+                    'batchSize' => $batchSize,
+                    'type' => $table['type'],
+                ]);
+
+                $this->socket->sendStructuredLog(UmbrellaBackupLogCode::BACKUP_SEND_DATABASE_SEND_TABLE, [
+                    'table' => $table['name'],
+                ]);
+            } catch (UmbrellaDatabasePreventMaxExecutionTime $e) {
+                throw new UmbrellaDatabasePreventMaxExecutionTime($key);
+            } catch (Exception $e) {
+                if ($started || ($dump !== null && $dump->partsSent() > 0)) {
+                    throw $e instanceof UmbrellaDefaultException ? $e : new UmbrellaException($e->getMessage(), 'table_dump_interrupted');
+                }
+
+                $this->socket->sendLog($e->getMessage(), true);
+                $this->socket->sendDatabaseErrorDump($table['name'], $e->getMessage());
+            }
+
+            $this->socket->sendDatabaseDumpCursor($key);
+
+            if (function_exists('ob_flush') && @ob_get_level() > 0) {
+                @ob_flush();
+            }
+            @flush();
+
+            if ($context->getIntervalBetweenBatch() > 0) {
+                $seconds = floor($context->getIntervalBetweenBatch());
+                $this->socket->sendLog('Sleeping for ' . $seconds . ' seconds');
+                time_nanosleep((int) $seconds, (int) (($context->getIntervalBetweenBatch() - $seconds) * 1000000000));
+            }
+        }
+
+        /**
+         * @param array $cursor
+         * @return array|null
+         */
+        protected function partialAt($cursor)
+        {
+            if (!isset($cursor['table'], $cursor['part']) || $this->offset >= count($this->tables) || $cursor['table'] !== $this->tables[$this->offset]['name']) {
+                return null;
+            }
+
+            $partial = ['index' => $this->offset];
+
+            foreach (['part', 'key', 'columns'] as $field) {
+                if (isset($cursor[$field])) {
+                    $partial[$field] = $cursor[$field];
+                }
+            }
+
+            return $partial;
         }
 
         /**
@@ -253,7 +380,13 @@ if (!class_exists('UmbrellaStreamDatabaseStep', false)):
                 return ['nextTable' => $index];
             }
 
-            return ['nextTable' => $index, 'table' => $this->tables[$index]['name']];
+            $cursor = ['nextTable' => $index, 'table' => $this->tables[$index]['name']];
+
+            if ($this->partial !== null && $this->partial['index'] === $index) {
+                $cursor = array_merge($cursor, array_diff_key($this->partial, ['index' => true]));
+            }
+
+            return $cursor;
         }
 
         protected function cursorAtSuspension($stepContext, $processorCursor)
@@ -272,8 +405,12 @@ if (!class_exists('UmbrellaStreamDatabaseStep', false)):
 
         protected function cursorOnFailure($stepContext)
         {
-            if ($this->tablesDumped === 0) {
+            if ($this->tablesDumped === 0 && $this->partial === null) {
                 return null;
+            }
+
+            if (!$this->socket->settleInFlight()) {
+                return $this->cursorAfterLostAcknowledgement($stepContext);
             }
 
             return $this->cursorAt($this->nextTable);

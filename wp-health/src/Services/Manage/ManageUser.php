@@ -112,6 +112,15 @@ class ManageUser
             ];
         }
 
+        $illegalLogins = array_map('strtolower', (array) apply_filters('illegal_user_logins', []));
+
+        if (in_array(strtolower(trim($userLogin)), $illegalLogins, true)) {
+            return [
+                'status' => 'error',
+                'code' => 'reserved_login',
+            ];
+        }
+
         if (!is_email($userEmail)) {
             return [
                 'status' => 'error',
@@ -165,7 +174,11 @@ class ManageUser
         ];
     }
 
-    public function delete($userId, $reassignTo)
+    /**
+     * Without $reassignTo (0) the user is deleted only when they own no content,
+     * so nothing is ever deleted with them.
+     */
+    public function delete($userId, $reassignTo = 0)
     {
         $userId = (int) $userId;
         $reassignTo = (int) $reassignTo;
@@ -192,18 +205,27 @@ class ManageUser
             return $refusal;
         }
 
-        if ($reassignTo === $userId) {
-            return [
-                'status' => 'error',
-                'code' => 'reassign_same_user',
-            ];
-        }
+        if ($reassignTo === 0) {
+            if ($this->hasContent($userId)) {
+                return [
+                    'status' => 'error',
+                    'code' => 'reassign_required',
+                ];
+            }
+        } else {
+            if ($reassignTo === $userId) {
+                return [
+                    'status' => 'error',
+                    'code' => 'reassign_same_user',
+                ];
+            }
 
-        if (!get_userdata($reassignTo) || (is_multisite() && !is_user_member_of_blog($reassignTo, get_current_blog_id()))) {
-            return [
-                'status' => 'error',
-                'code' => 'reassign_user_not_exist',
-            ];
+            if (!get_userdata($reassignTo) || (is_multisite() && !is_user_member_of_blog($reassignTo, get_current_blog_id()))) {
+                return [
+                    'status' => 'error',
+                    'code' => 'reassign_user_not_exist',
+                ];
+            }
         }
 
         if ($this->isLastAdministrator($user)) {
@@ -217,7 +239,7 @@ class ManageUser
             require_once ABSPATH . 'wp-admin/includes/user.php';
         }
 
-        if (!wp_delete_user($userId, $reassignTo)) {
+        if (!wp_delete_user($userId, $reassignTo === 0 ? null : $reassignTo)) {
             return [
                 'status' => 'error',
                 'code' => 'delete_failed',
@@ -228,6 +250,29 @@ class ManageUser
             'status' => 'success',
             'code' => 'success',
         ];
+    }
+
+    /**
+     * What wp_delete_user() would delete without a reassignment on this site:
+     * posts of any type and status, and links.
+     */
+    protected function hasContent($userId)
+    {
+        global $wpdb;
+
+        $post = $wpdb->get_var(
+            $wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE post_author = %d LIMIT 1", $userId)
+        );
+
+        if (!empty($post)) {
+            return true;
+        }
+
+        $link = $wpdb->get_var(
+            $wpdb->prepare("SELECT link_id FROM {$wpdb->links} WHERE link_owner = %d LIMIT 1", $userId)
+        );
+
+        return !empty($link);
     }
 
     public function cleanOrphanCapabilities($userId)

@@ -3,9 +3,9 @@
 Contributors: gmulti, truchot, wplio
 Tags: monitoring, backups, backup, restore, update
 Requires at least: 5.8
-Tested up to: 7.1
+Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: v3.0.0
+Stable tag: v3.0.1
 License: GPLv2 or later
 License URI: http://www.gnu.org/licenses/gpl-2.0.html
 
@@ -81,6 +81,37 @@ WP Umbrella is faster, and more reliable than alternatives like ManageWP, MainWP
 You can report security bugs through the Patchstack Vulnerability Disclosure Program. The Patchstack team helps validate, triage and handle any security vulnerabilities. [Report a security vulnerability.]( https://patchstack.com/database/vdp/dc85fd1d-7634-4195-bc42-b2f50c1aaf5b )
 
 == Changelog ==
+
+= 3.0.1 (12-17-2026) =
+- New: turn off the random post redirects added in WordPress 7.2.
+- New: approve new administrator accounts from your WP Umbrella dashboard.
+- New: block commonly targeted usernames at account creation.
+- New: renew your site's WordPress security keys from your dashboard.
+- New: form monitoring supports WS Form and Oxygen Builder forms.
+- Improved: hiding the WordPress version also hides the WooCommerce and WPML versions.
+- Improved: delete a user who has no content from your dashboard without picking who receives their content.
+- Improved: stronger file protection and security headers.
+- Improved: your dashboard shows when PHP error tracking is off on a site.
+- Improved: form tests find forms added by a theme, a widget, a custom field or a page builder, from the first visit to their page.
+- Improved: a lighter plugin on every page, WooCommerce checkout included.
+- Improved: faster form detection on large Elementor sites.
+- Fixed: WordPress updates reported as failed on some hosts such as WP Engine.
+- Fixed: premium theme updates shown only in the WordPress admin, such as Enfold, now appear in your dashboard and install from WP Umbrella.
+- Fixed: reconnection on some LiteSpeed servers.
+- Fixed: a disconnected site no longer contacts WP Umbrella every few minutes and shows how to reconnect.
+- Fixed: connecting a site whose address differs from the one known by WP Umbrella.
+- Fixed: the Security add-on status when its key or license is no longer valid.
+- Fixed: sites using WP 2FA shown as disconnected.
+- Fixed: file protection removed by mistake on sites behind a Cloudflare challenge or in maintenance.
+- Fixed: Hostinger-managed WordPress updates not always detected.
+- Fixed: the previous WordPress version shown for a while after an update.
+- Fixed: HTTP authentication passwords with special characters rejected.
+- Fixed: WP Umbrella checks counted as attacks in the Security add-on firewall statistics.
+- Fixed: removing leftover administrator rights on GoDaddy Website Security.
+- Fixed: form submissions sent through mailer plugins such as Site Mailer not counted.
+- Fixed: Contact Form 7 forms with an image CAPTCHA reported as misconfigured.
+- Fixed: new plugin texts shown in English instead of your site's language.
+- Fixed: slow user sync on sites with many user details, such as LearnDash.
 
 = 3.0.0 (12-03-2026) =
 - New: a redesigned settings page, with clearer messages when something prevents the connection.

@@ -149,8 +149,15 @@ class BackupScriptCompiler
 
         // Values a generation fixes at compile time, such as the generation it
         // is, so the compiled file carries them whichever path compiled it.
-        if (!empty($manifest['tokens'])) {
-            $output = strtr($output, $manifest['tokens']);
+        $tokens = empty($manifest['tokens']) ? [] : $manifest['tokens'];
+
+        // The sha256 of another generation as this compiler builds it.
+        foreach (empty($manifest['artifact_hashes']) ? [] : $manifest['artifact_hashes'] as $token => $generation) {
+            $tokens[$token] = hash('sha256', $this->compile($generation));
+        }
+
+        if (!empty($tokens)) {
+            $output = strtr($output, $tokens);
         }
 
         return "<?php \n" . $output;

@@ -3,7 +3,10 @@
 if (!class_exists('UmbrellaDumpScanner', false)):
     class UmbrellaDumpScanner
     {
-        const INSERT_REPLACEMENT_PATTERN = '#^INSERT\\s+INTO\\s+(`?)[^\\s`]+\\1\\s+(?:\([^)]+\)\\s+)?VALUES\\s*#';
+        // The table and every column of the list are backticked identifiers that
+        // may hold any character, a doubled backtick included: a column named
+        // `a)b` must not end the list.
+        const INSERT_REPLACEMENT_PATTERN = '#^INSERT\s+INTO\s+(?:`(?:[^`]|``)+`|[^\s`]+)\s+(?:\((?>\s*(?:`(?:[^`]|``)*+`|[^`()\s,]++)\s*,?)++\s*\)\s+)?VALUES\s*#';
         // File handle.
         private $handle;
         // 0 - unknown ending

@@ -60,8 +60,8 @@ class ValidationApiKey implements ExecuteHooksBackend
         }
 
         $apiKey = sanitize_text_field($_POST['api_key']);
-        $httpAuthUser = isset($_POST['http_auth_user']) ? sanitize_text_field($_POST['http_auth_user']) : null;
-        $httpAuthPassword = isset($_POST['http_auth_password']) ? sanitize_text_field($_POST['http_auth_password']) : null;
+        $httpAuthUser = isset($_POST['http_auth_user']) ? sanitize_text_field(wp_unslash($_POST['http_auth_user'])) : null;
+        $httpAuthPassword = isset($_POST['http_auth_password']) && is_string($_POST['http_auth_password']) ? wp_unslash($_POST['http_auth_password']) : null;
 
         if ($httpAuthUser === Option::SECURED_VALUE || empty($httpAuthUser)) {
             $httpAuthUser = null;

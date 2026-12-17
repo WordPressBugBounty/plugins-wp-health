@@ -2,28 +2,22 @@
 
 function wp_umbrella_get_headers()
 {
-    $function = 'getallheaders';
     $headers = [];
 
-    if (function_exists($function)) {
-        $headers = $function();
-    } else {
-        foreach ($_SERVER as $name => $value) {
-            if (substr($name, 0, 5) == 'HTTP_') {
-                $name = substr($name, 5);
-                $name = str_replace('_', ' ', $name);
-                $name = strtolower($name);
-                $name = ucwords($name);
-                $name = str_replace(' ', '-', $name);
-
-                $headers[$name] = $value;
-            } elseif ($function === 'apache_request_headers') {
-                $headers[$name] = $value;
-            }
+    foreach ($_SERVER as $name => $value) {
+        if (substr($name, 0, 5) === 'HTTP_') {
+            $headers[str_replace('_', '-', strtolower(substr($name, 5)))] = $value;
         }
     }
 
-    return array_change_key_case($headers, CASE_LOWER);
+    // Some handlers (LiteSpeed LSAPI) return only the standard headers from getallheaders().
+    if (function_exists('getallheaders')) {
+        foreach ((array) getallheaders() as $name => $value) {
+            $headers[strtolower($name)] = $value;
+        }
+    }
+
+    return $headers;
 }
 
 

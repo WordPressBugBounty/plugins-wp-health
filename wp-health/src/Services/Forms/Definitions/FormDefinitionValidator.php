@@ -15,9 +15,17 @@ if (!defined('ABSPATH')) {
  */
 class FormDefinitionValidator
 {
-    const SCHEMAS = [1, 2];
+    const SCHEMAS = [1, 2, 3, 4, 5];
 
     const TEST_MODE_SCHEMA = 2;
+
+    const EMBED_SOURCES_SCHEMA = 3;
+
+    const FORM_ATTRIBUTE_SCHEMA = 4;
+
+    const OXYGEN_ELEMENTS_SCHEMA = 5;
+
+    const EMBED_SOURCES = ['postContent', 'postMeta'];
 
     const TEST_MODE_KEY = 'testMode';
 
@@ -57,6 +65,10 @@ class FormDefinitionValidator
 
     const ELEMENTOR_TITLE_SETTING = 'form_name';
 
+    const FORM_ATTRIBUTE_PATTERN = '/^data-[a-z0-9]+(-[a-z0-9]+)*$/D';
+
+    const MAX_FORM_ATTRIBUTE_LENGTH = 64;
+
     const HOOK_PATTERN = '/^[a-z0-9_]{3,64}$/D';
 
     const HOOK_ARGUMENT_PATTERN = '/^\d{1,2}(\.[A-Za-z0-9_-]{1,64})?$/D';
@@ -68,7 +80,8 @@ class FormDefinitionValidator
      * `ninja_forms_`, apart from the two submission storage actions it fires
      * as `nf_save_sub` and `nf_create_sub`: those are listed whole, not the
      * short `nf_` prefix. Divi is limited to its Contact Form module
-     * (`et_pb_contact_form_submit`), never the other Divi modules.
+     * (`et_pb_contact_form_submit`), never the other Divi modules. WS Form is
+     * limited to its submit and actions hooks, not the whole `wsf_` prefix.
      */
     const HOOK_PREFIXES = [
         'divi' => ['et_pb_contact_form_'],
@@ -79,6 +92,7 @@ class FormDefinitionValidator
         'gravityforms' => ['gform_'],
         'ninja-forms' => ['ninja_forms_', 'nf_save_sub', 'nf_create_sub'],
         'wpforms' => ['wpforms_'],
+        'ws-form' => ['wsf_submit_', 'wsf_actions_post', 'wsf_action_post_do'],
     ];
 
     const MAX_TARGETS = 4;
@@ -228,7 +242,7 @@ class FormDefinitionValidator
 
         $allowed = ['schema', 'id', 'integration', 'label', 'targets', 'minVersion', 'maxVersion', 'priority', 'submission', 'inventory', 'embeds'];
 
-        if ($this->schema === self::TEST_MODE_SCHEMA && $this->has($definition, self::TEST_MODE_KEY)) {
+        if ($this->schema >= self::TEST_MODE_SCHEMA && $this->has($definition, self::TEST_MODE_KEY)) {
             $path = $this->checkTestMode($definition->{self::TEST_MODE_KEY}, $definition->inventory, $definition->integration);
 
             if ($path !== null) {
@@ -510,7 +524,7 @@ class FormDefinitionValidator
             return $this->checkPostTypeInventory($inventory);
         }
 
-        if ($source === 'elementor' && $this->schema === self::TEST_MODE_SCHEMA) {
+        if ($source === 'elementor' && $this->schema >= self::TEST_MODE_SCHEMA) {
             return $this->checkElementorInventory($inventory);
         }
 
@@ -634,7 +648,7 @@ class FormDefinitionValidator
     protected function isNotificationsRead($notifications, $inventory)
     {
         if ($notifications instanceof \stdClass && $this->has($notifications, 'source')) {
-            return $this->schema === self::TEST_MODE_SCHEMA && $this->isNotificationsSource($notifications, $inventory);
+            return $this->schema >= self::TEST_MODE_SCHEMA && $this->isNotificationsSource($notifications, $inventory);
         }
 
         if (!$notifications instanceof \stdClass || !$this->hasOnly($notifications, ['table', 'form', 'column', 'activeKey'])) {
@@ -855,7 +869,7 @@ class FormDefinitionValidator
 
     protected function isFormLocator($form)
     {
-        if (!$form instanceof \stdClass || !$this->hasOnly($form, ['anchor', 'field', 'required'])) {
+        if (!$form instanceof \stdClass || !$this->hasOnly($form, ['anchor', 'field', 'attribute', 'required'])) {
             return false;
         }
 
@@ -863,12 +877,24 @@ class FormDefinitionValidator
             return false;
         }
 
-        if ($this->has($form, 'anchor') === $this->has($form, 'field')) {
+        if ((int) $this->has($form, 'anchor') + (int) $this->has($form, 'field') + (int) $this->has($form, 'attribute') !== 1) {
             return false;
         }
 
         if ($this->has($form, 'anchor')) {
             return $this->isString($form->anchor, 1, self::MAX_SELECTOR_LENGTH) && $this->matches($form->anchor, self::ANCHOR_PATTERN);
+        }
+
+        if ($this->has($form, 'attribute')) {
+            return $this->schema >= self::FORM_ATTRIBUTE_SCHEMA
+                && $form->attribute instanceof \stdClass
+                && $this->hasOnly($form->attribute, ['name', 'value', 'class'])
+                && $this->has($form->attribute, 'name')
+                && $this->isString($form->attribute->name, 1, self::MAX_FORM_ATTRIBUTE_LENGTH)
+                && $this->matches($form->attribute->name, self::FORM_ATTRIBUTE_PATTERN)
+                && $this->has($form->attribute, 'value')
+                && $this->matches($form->attribute->value, self::PLACEHOLDER_PATTERN)
+                && (!$this->has($form->attribute, 'class') || $this->matches($form->attribute->class, self::CLASS_TOKEN_PATTERN));
         }
 
         return $form->field instanceof \stdClass
@@ -984,12 +1010,53 @@ class FormDefinitionValidator
             }
         }
 
-        return $this->hasOnly($embeds, array_keys($kinds)) ? null : [];
+        $keys = array_keys($kinds);
+
+        if ($this->schema >= self::OXYGEN_ELEMENTS_SCHEMA && $this->has($embeds, 'oxygenElements')) {
+            if (!$this->isListOf($embeds->oxygenElements, 0, PHP_INT_MAX, 'isOxygenElement')) {
+                return ['oxygenElements'];
+            }
+
+            $keys[] = 'oxygenElements';
+        }
+
+        return $this->hasOnly($embeds, $keys) ? null : [];
+    }
+
+    /**
+     * Schema 3 adds `in` to every embed: where the plugin searches it.
+     */
+    protected function embedKeys(array $keys)
+    {
+        return $this->schema >= self::EMBED_SOURCES_SCHEMA ? array_merge($keys, ['in']) : $keys;
+    }
+
+    /**
+     * `in` is required in schema 3 (1 to 2 distinct known sources); in schema 1 and 2
+     * it is refused by embedKeys().
+     */
+    protected function hasValidSources($embed)
+    {
+        if ($this->schema < self::EMBED_SOURCES_SCHEMA) {
+            return true;
+        }
+
+        if (!$this->has($embed, 'in') || !$this->isList($embed->in, 1, count(self::EMBED_SOURCES))) {
+            return false;
+        }
+
+        foreach ($embed->in as $source) {
+            if (!in_array($source, self::EMBED_SOURCES, true)) {
+                return false;
+            }
+        }
+
+        return count(array_unique($embed->in)) === count($embed->in);
     }
 
     protected function isShortcode($shortcode)
     {
-        if (!$shortcode instanceof \stdClass || !$this->hasOnly($shortcode, ['names', 'attribute'])) {
+        if (!$shortcode instanceof \stdClass || !$this->hasOnly($shortcode, $this->embedKeys(['names', 'attribute'])) || !$this->hasValidSources($shortcode)) {
             return false;
         }
 
@@ -1009,7 +1076,8 @@ class FormDefinitionValidator
     protected function isBlock($block)
     {
         return $block instanceof \stdClass
-            && $this->hasOnly($block, ['name', 'attribute'])
+            && $this->hasOnly($block, $this->embedKeys(['name', 'attribute']))
+            && $this->hasValidSources($block)
             && $this->has($block, 'name')
             && $this->matches($block->name, self::EMBED_NAME_PATTERN)
             && $this->has($block, 'attribute')
@@ -1027,17 +1095,29 @@ class FormDefinitionValidator
         }
 
         if ($this->has($widget, 'widgetTypeContains')) {
-            return $this->hasOnly($widget, ['widgetTypeContains', 'settingContains'])
+            return $this->hasOnly($widget, $this->embedKeys(['widgetTypeContains', 'settingContains']))
+                && $this->hasValidSources($widget)
                 && $this->isListOfMatches($widget->widgetTypeContains, self::EMBED_NAME_PATTERN)
                 && $this->has($widget, 'settingContains')
                 && $this->isListOfMatches($widget->settingContains, self::EMBED_ATTRIBUTE_PATTERN);
         }
 
-        return $this->hasOnly($widget, ['widgetType', 'setting'])
+        return $this->hasOnly($widget, $this->embedKeys(['widgetType', 'setting']))
+            && $this->hasValidSources($widget)
             && $this->has($widget, 'widgetType')
             && $this->matches($widget->widgetType, self::EMBED_NAME_PATTERN)
             && $this->has($widget, 'setting')
             && $this->matches($widget->setting, self::EMBED_ATTRIBUTE_PATTERN);
+    }
+
+    protected function isOxygenElement($element)
+    {
+        return $element instanceof \stdClass
+            && $this->hasOnly($element, ['element', 'option'])
+            && $this->has($element, 'element')
+            && $this->matches($element->element, self::EMBED_NAME_PATTERN)
+            && $this->has($element, 'option')
+            && $this->matches($element->option, self::EMBED_ATTRIBUTE_PATTERN);
     }
 
     protected function isListOfMatches($values, $pattern, $max = self::MAX_CONTAINS)

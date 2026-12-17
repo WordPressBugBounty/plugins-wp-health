@@ -10,24 +10,30 @@ class HostManagedUpdates
     ];
 
     /**
+     * A known host plugin is enough on its own: the stored offers it hides are
+     * often empty too, and the site must not be reported as unmanaged then.
+     * An unknown filter only counts when it hides offers WordPress does hold.
+     *
      * @return array{host: string, source: string}|null
      */
     public function detect()
     {
-        if (!$this->rawHoldsOffers() || $this->filteredHoldsOffers()) {
+        if ($this->filteredHoldsOffers()) {
             return null;
         }
 
+        $rawHoldsOffers = $this->rawHoldsOffers();
+        $filtersUpdateCore = $this->filtersUpdateCore();
         $muPlugin = $this->knownMuPlugin();
 
-        if ($muPlugin !== null) {
+        if ($muPlugin !== null && ($rawHoldsOffers || $filtersUpdateCore)) {
             return [
                 'host' => self::KNOWN_MU_PLUGINS[$muPlugin],
                 'source' => basename($muPlugin, '.php'),
             ];
         }
 
-        if (has_filter('pre_site_transient_update_core') === false && has_filter('site_transient_update_core') === false) {
+        if (!$rawHoldsOffers || !$filtersUpdateCore) {
             return null;
         }
 
@@ -53,6 +59,11 @@ class HostManagedUpdates
         }
 
         return $hooked;
+    }
+
+    protected function filtersUpdateCore()
+    {
+        return has_filter('pre_site_transient_update_core') !== false || has_filter('site_transient_update_core') !== false;
     }
 
     protected function rawHoldsOffers()

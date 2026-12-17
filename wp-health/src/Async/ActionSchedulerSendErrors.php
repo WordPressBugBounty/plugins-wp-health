@@ -302,6 +302,11 @@ function wp_umbrella_errors_retry_after($response)
  */
 function wp_umbrella_post_errors(array $errors)
 {
+    $blocked = wp_umbrella_outbound_blocked();
+    if ($blocked !== null) {
+        return $blocked;
+    }
+
     return wp_umbrella_handle_outbound_response(wp_remote_post(WP_UMBRELLA_NEW_API_URL . '/v1/errors', [
         'headers' => [
             'Content-Type' => 'application/json',

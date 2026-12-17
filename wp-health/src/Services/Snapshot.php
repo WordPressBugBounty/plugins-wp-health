@@ -24,7 +24,20 @@ class Snapshot
             'client_ip_shadow' => $this->getClientIpShadow(),
             'auth_shadow' => $this->getAuthShadow(),
             'licenses' => $this->getLicenses(),
+            'restore_router' => $this->getRestoreRouter(),
         ];
+    }
+
+    /**
+     * @return array|null Null on a network subsite or when the report fails.
+     */
+    protected function getRestoreRouter()
+    {
+        try {
+            return wp_umbrella_get_service('RootRouter')->report();
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     /**

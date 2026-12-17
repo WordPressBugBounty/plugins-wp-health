@@ -48,11 +48,15 @@ $wpUmbrellaOptions = [
     'wp_umbrella_tls_probe',
     'wp_umbrella_client_ip_shadow',
     'wp_umbrella_auth_shadow',
+    'wp_umbrella_restore_router_disabled',
+    'wp_umbrella_restore_router_enabled',
+    'wp_umbrella_restore_files_state',
     'wp_umbrella_tls_fallback',
     'wp_umbrella_api_endpoints',
     'wp_umbrella_transient_update_plugins',
     'wp_umbrella_transient_update_themes',
     'wp_umbrella_admin_update_plugins',
+    'wp_umbrella_admin_update_themes',
     'wp_umbrella_settings_page_slug',
     'wp_umbrella_white_label_snapshot',
     'wp_umbrella_connection_state',
@@ -171,6 +175,7 @@ $wpUmbrellaModuleLeftovers = [
     'restore_error_log',
     'restore_error_log.php',
     'restore_attempts',
+    'restore_failed',
 ];
 
 $wpUmbrellaScratchDirectories = [
@@ -279,6 +284,86 @@ try {
     }
 } catch (\Throwable $e) {
     error_log('WP Umbrella uninstall, mu-plugins: ' . $e->getMessage());
+}
+
+try {
+    if (defined('WP_PLUGIN_DIR') && file_exists(__DIR__ . '/src/Services/RestoreV5/RunnerKeyFile.php')) {
+        require_once __DIR__ . '/src/Services/RestoreV5/RootRouter.php';
+        require_once __DIR__ . '/src/Services/RestoreV5/RunnerKeyFile.php';
+
+        (new WPUmbrella\Services\RestoreV5\RunnerKeyFile())->remove();
+    }
+} catch (\Throwable $e) {
+    error_log('WP Umbrella uninstall, runner key: ' . $e->getMessage());
+}
+
+try {
+    if (file_exists(__DIR__ . '/src/Services/RestoreV5/RootRouter.php')) {
+        require_once __DIR__ . '/src/Services/RestoreV5/RootRouter.php';
+
+        (new WPUmbrella\Services\RestoreV5\RootRouter(ABSPATH, __DIR__ . '/umbrella-router.php'))->remove();
+    }
+} catch (\Throwable $e) {
+    error_log('WP Umbrella uninstall, root router: ' . $e->getMessage());
+}
+
+try {
+    $wpUmbrellaRunnerRoot = rtrim(ABSPATH, '/\\');
+    $wpUmbrellaRunnerNames = @scandir($wpUmbrellaRunnerRoot);
+
+    foreach (is_array($wpUmbrellaRunnerNames) ? $wpUmbrellaRunnerNames : [] as $wpUmbrellaRunnerName) {
+        $wpUmbrellaRunnerPath = $wpUmbrellaRunnerRoot . '/' . $wpUmbrellaRunnerName;
+
+        if (preg_match('/^wp-umbrella-restore-[0-9a-f]{32}\.php$/D', $wpUmbrellaRunnerName) === 1
+            && (is_link($wpUmbrellaRunnerPath) || is_file($wpUmbrellaRunnerPath))
+        ) {
+            @unlink($wpUmbrellaRunnerPath);
+        }
+    }
+} catch (\Throwable $e) {
+    error_log('WP Umbrella uninstall, restore runner: ' . $e->getMessage());
+}
+
+try {
+    $wpUmbrellaSiteRoot = realpath(ABSPATH);
+
+    if ($wpUmbrellaSiteRoot !== false) {
+        $wpUmbrellaSiteRoot = rtrim($wpUmbrellaSiteRoot, '/\\');
+        $wpUmbrellaSiteMarker = 'site-' . hash('sha256', $wpUmbrellaSiteRoot);
+
+        foreach (array_unique([$wpUmbrellaSiteRoot, dirname($wpUmbrellaSiteRoot)]) as $wpUmbrellaRunParent) {
+            $wpUmbrellaRunNames = @scandir($wpUmbrellaRunParent);
+
+            foreach (is_array($wpUmbrellaRunNames) ? $wpUmbrellaRunNames : [] as $wpUmbrellaRunName) {
+                if (preg_match('/^umb_runtime-([0-9a-f]{32})$/D', $wpUmbrellaRunName, $wpUmbrellaRunMatch) !== 1) {
+                    continue;
+                }
+
+                $wpUmbrellaRuntime = $wpUmbrellaRunParent . '/' . $wpUmbrellaRunName;
+
+                if (is_link($wpUmbrellaRuntime) || !is_dir($wpUmbrellaRuntime) || !is_file($wpUmbrellaRuntime . '/' . $wpUmbrellaSiteMarker)) {
+                    continue;
+                }
+
+                $wpUmbrellaRunState = json_decode((string) @file_get_contents($wpUmbrellaRuntime . '/state.json'), true);
+                $wpUmbrellaCommitState = isset($wpUmbrellaRunState['commitState']) ? $wpUmbrellaRunState['commitState'] : null;
+                $wpUmbrellaCommitUnresolved = $wpUmbrellaCommitState === 'started'
+                    || ($wpUmbrellaCommitState === 'rolledBack' && !isset($wpUmbrellaRunState['rollbackTables']));
+                $wpUmbrellaRunToken = $wpUmbrellaRunMatch[1];
+
+                $wpUmbrellaRemoveTree($wpUmbrellaRunParent . '/umb_staging-' . $wpUmbrellaRunToken);
+
+                if ($wpUmbrellaCommitUnresolved) {
+                    continue;
+                }
+
+                $wpUmbrellaRemoveTree($wpUmbrellaRunParent . '/umb_rollback-' . $wpUmbrellaRunToken);
+                $wpUmbrellaRemoveTree($wpUmbrellaRuntime);
+            }
+        }
+    }
+} catch (\Throwable $e) {
+    error_log('WP Umbrella uninstall, restore runtime: ' . $e->getMessage());
 }
 
 try {

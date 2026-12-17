@@ -3,11 +3,6 @@ namespace WPUmbrella\Core;
 
 use WPUmbrella\Core\Container\ContainerSkypress;
 use WPUmbrella\Core\Container\ManageContainer;
-use WPUmbrella\Core\Hooks\ActivationHook;
-use WPUmbrella\Core\Hooks\DeactivationHook;
-use WPUmbrella\Core\Hooks\ExecuteHooks;
-use WPUmbrella\Core\Hooks\ExecuteHooksBackend;
-use WPUmbrella\Core\Hooks\ExecuteHooksFrontend;
 use WPUmbrella\Core\Controllers;
 use WPUmbrella\Core\UmbrellaRequest;
 use WPUmbrella\Services\HostResolver;
@@ -38,6 +33,8 @@ abstract class Kernel
     protected static $apiLoad = false;
 
     protected static $adminEnvironment = false;
+
+    protected static $actions = [];
 
     protected static $elevatedAction = null;
 
@@ -81,132 +78,58 @@ abstract class Kernel
                     }
                 }
 
-                load_plugin_textdomain('wp-health', false, WP_UMBRELLA_LANGUAGES);
+                // The bundled catalog wins over the wordpress.org pack, which lags behind the plugin's own strings.
+                add_filter('load_textdomain_mofile', function ($mofile, $domain) {
+                    if ('wp-health' !== $domain) {
+                        return $mofile;
+                    }
 
-                foreach (self::getContainer()->getActions() as $key => $class) {
-                    if (!class_exists($class)) {
+                    $bundled = WP_UMBRELLA_LANGUAGES . basename($mofile);
+
+                    return is_readable($bundled) ? $bundled : $mofile;
+                }, 10, 2);
+                load_plugin_textdomain('wp-health', false, dirname(plugin_basename(WP_UMBRELLA_DIR_MAIN_FILE)) . '/languages');
+
+                $isAdmin = is_admin();
+                foreach (self::$actions as $class => $action) {
+                    if ($action['hooks'] === null
+                        || ($action['hooks'] === 'backend' && !$isAdmin)
+                        || ($action['hooks'] === 'frontend' && $isAdmin)
+                        || !class_exists($class)
+                    ) {
                         continue;
                     }
 
-                    if (!self::isInstantiable($class)) {
-                        continue;
-                    }
-
-                    $class = new $class();
-
-                    switch (true) {
-                        case $class instanceof ExecuteHooksBackend:
-                            if (is_admin()) {
-                                $class->hooks();
-                            }
-                            break;
-
-                        case $class instanceof ExecuteHooksFrontend:
-                            if (!is_admin()) {
-                                $class->hooks();
-                            }
-                            break;
-
-                        case $class instanceof ExecuteHooks:
-                            $class->hooks();
-                            break;
-                    }
+                    (new $class())->hooks();
                 }
                 break;
             case 'activate_' . self::$data['slug'] . '/' . self::$data['slug'] . '.php':
-                foreach (self::getContainer()->getActions() as $key => $class) {
-                    if (!class_exists($class)) {
-                        continue;
-                    }
-
-                    if (!self::isInstantiable($class)) {
-                        continue;
-                    }
-
-                    $class = new $class();
-                    if ($class instanceof ActivationHook) {
-                        $class->activate();
+                foreach (self::$actions as $class => $action) {
+                    if ($action['activate'] && class_exists($class)) {
+                        (new $class())->activate();
                     }
                 }
                 break;
             case 'deactivate_' . self::$data['slug'] . '/' . self::$data['slug'] . '.php':
-                foreach (self::getContainer()->getActions() as $key => $class) {
-                    if (!class_exists($class)) {
-                        continue;
-                    }
-
-                    if (!self::isInstantiable($class)) {
-                        continue;
-                    }
-
-                    $class = new $class();
-                    if ($class instanceof DeactivationHook) {
-                        $class->deactivate();
+                foreach (self::$actions as $class => $action) {
+                    if ($action['deactivate'] && class_exists($class)) {
+                        (new $class())->deactivate();
                     }
                 }
                 break;
         }
     }
 
-    protected static function isInstantiable($class)
-    {
-        try {
-            $reflection = new \ReflectionClass($class);
-        } catch (\ReflectionException $e) {
-            return false;
-        }
-
-        return $reflection->isInstantiable();
-    }
-
     /**
-     * @static
-     *
-     * @param string $path
-     * @param string $type
-     * @param string $namespace
-     *
-     * @return void
-     */
-    public static function buildClasses($path, $type, $namespace = '')
-    {
-        try {
-            $files = array_diff(scandir($path), ['..', '.']);
-            foreach ($files as $filename) {
-                $pathCheck = $path . '/' . $filename;
-
-                if (is_dir($pathCheck)) {
-                    self::buildClasses($pathCheck, $type, $namespace . $filename . '\\');
-                    continue;
-                }
-
-                $pathinfo = pathinfo($filename);
-                if (isset($pathinfo['extension']) && 'php' !== $pathinfo['extension']) {
-                    continue;
-                }
-
-                $data = '\\WPUmbrella\\' . $namespace . str_replace('.php', '', $filename);
-
-                switch ($type) {
-                    case 'services':
-                        self::getContainer()->setService($data);
-                        break;
-                    case 'actions':
-                        self::getContainer()->setAction($data);
-                        break;
-                }
-            }
-        } catch (\Exception $e) {
-        }
-    }
-
-    /**
-     * Build Container.
+     * Services and actions come from src/Core/Container/class-map.php, written by
+     * bin/generate-class-map.php, so a request loads only the classes it uses.
      */
     public static function buildContainer()
     {
-        self::buildClasses(self::$data['root'] . '/src/Services', 'services', 'Services\\');
-        self::buildClasses(self::$data['root'] . '/src/Actions', 'actions', 'Actions\\');
+        $map = require self::$data['root'] . '/src/Core/Container/class-map.php';
+
+        self::getContainer()->setServiceMap($map['services']);
+        self::$actions = $map['actions'];
     }
 
     /**
@@ -368,11 +291,45 @@ abstract class Kernel
         wp_set_current_user(0);
     }
 
+    /**
+     * Compatibility with WP 2FA 4.4.0, which answers wp2fa_setup_required
+     * for an administrator who has not set up two-factor authentication yet.
+     *
+     * @param mixed $result
+     * @param mixed $server
+     * @param mixed $restRequest
+     *
+     * @return mixed
+     */
+    public static function allowPendingTwoFactorSetup($result, $server, $restRequest)
+    {
+        if (self::$elevatedAction === null || !($result instanceof \WP_Error) || $result->get_error_code() !== 'wp2fa_setup_required') {
+            return $result;
+        }
+
+        if (!is_object($restRequest) || !self::isDispatchedRouteAllowed($restRequest->get_route(), self::$elevatedAction)) {
+            return $result;
+        }
+
+        return null;
+    }
+
+    public static function skipTwoFactorSetupScreen()
+    {
+        if (self::$elevatedAction === null) {
+            return;
+        }
+
+        remove_action('init', ['WP2FA\\WP2FA', 'restrict_admin_to_enrollment'], 10);
+    }
+
     protected static function guardElevatedRequest($action, $from)
     {
         self::$elevatedAction = $action;
 
         add_filter('rest_pre_dispatch', [__CLASS__, 'guardRestDispatch'], PHP_INT_MIN, 3);
+        add_filter('rest_pre_dispatch', [__CLASS__, 'allowPendingTwoFactorSetup'], 100, 3);
+        add_action('init', [__CLASS__, 'skipTwoFactorSetupScreen'], 9);
 
         if ($from === ControllerHelper::API) {
             add_action('parse_request', [__CLASS__, 'dropElevatedIdentity'], PHP_INT_MAX);
@@ -899,6 +856,7 @@ abstract class Kernel
 
         wp_update_plugins([]);
         (new PremiumUpdateDetector())->cacheAdminPluginUpdates();
+        (new PremiumUpdateDetector())->cacheAdminThemeUpdates();
         wp_umbrella_get_service('ManagePlugin')->clearUpdates();
 
         wp_umbrella_get_service('SessionStore')->removeUmbrellaSessions();

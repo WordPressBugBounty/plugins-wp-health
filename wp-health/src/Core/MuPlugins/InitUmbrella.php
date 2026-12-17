@@ -18,6 +18,33 @@ if (!function_exists('untrailingslashit') || !defined('WP_PLUGIN_DIR')) {
     exit;
 }
 
+if (isset($_GET['umbrella-restore']) && $_GET['umbrella-restore'] === 'deposit') {
+    // Do not allow the file to be called directly.
+    if (!defined('ABSPATH')) {
+        exit;
+    }
+
+    $handoffFile = untrailingslashit(WP_PLUGIN_DIR) . '/wp-health/src/Services/RestoreV5/RunnerHandoff.php';
+
+    if (!isset($_SERVER['REQUEST_METHOD']) || $_SERVER['REQUEST_METHOD'] !== 'POST' || !file_exists($handoffFile)) {
+        http_response_code(403);
+        exit;
+    }
+
+    require_once $handoffFile;
+
+    $handoff = new \WPUmbrella\Services\RestoreV5\RunnerHandoff();
+
+    if (!$handoff->isDeposit($handoff->headers())) {
+        http_response_code(403);
+        exit;
+    }
+
+    $handoff->emit($handoff->handle($handoff->requestFromGlobals()));
+
+    exit;
+}
+
 if (file_exists(untrailingslashit(WP_PLUGIN_DIR) . '/wp-health/wp-umbrella-functions.php')) {
     if (in_array('wp-health/wp-health.php', (array) get_option('active_plugins')) ||
         (function_exists('get_site_option') && array_key_exists('wp-health/wp-health.php', (array) get_site_option('active_sitewide_plugins')))) {

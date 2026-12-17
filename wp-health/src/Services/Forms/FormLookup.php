@@ -50,12 +50,18 @@ class FormLookup
             $needles[] = $match === FormEmbeds::ALIAS_PREFIX ? substr($alias, 0, FormEmbeds::MIN_PREFIX_LENGTH) : $alias;
         }
 
-        $embeds = wp_umbrella_get_service('FormEmbeds')->find([$definition], $aliases, $needles);
+        $embeds = wp_umbrella_get_service('FormEmbeds')->search([$definition], $aliases, $needles);
         $key = $integration . ':' . $formId;
+        $pages = isset($embeds[$key]) ? $embeds[$key] : wp_umbrella_get_service('FormSubmissionPage')->pages(wp_umbrella_get_service('FormMailStats')->get($integration, $formId));
+
+        if ($pages === []) {
+            $rendered = wp_umbrella_get_service('FormRenderPage')->pages($aliases);
+            $pages = isset($rendered[$key]) ? $rendered[$key] : [];
+        }
 
         return [
             'formExists' => $form !== null && $store->isActive($definition),
-            'pages' => isset($embeds[$key]) ? $embeds[$key] : [],
+            'pages' => $pages,
         ];
     }
 

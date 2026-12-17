@@ -24,9 +24,11 @@ class WordPressUpdate
     public $defined_data;
     public $hardening;
     public $web_server;
+    public $php_issues_monitoring_enabled;
     public $base_directory;
     public $latest;
     public $available_versions;
+    public $patchstack_connected;
     public $core_updates_managed_by;
     public $wp_content_directory;
     public $wp_plugin_directory;

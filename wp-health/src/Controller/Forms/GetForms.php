@@ -10,7 +10,35 @@ if (!defined('ABSPATH')) {
 
 class GetForms extends AbstractController
 {
+    const LOCK = 'wp_umbrella_forms_inventory_lock';
+
+    const LOCK_TTL = 300;
+
+    const CODE_RUNNING = 'forms_inventory_running';
+
+    /**
+     * One inventory at a time per site: a call made while another runs answers
+     * at once, without forms, and the server keeps what it already has.
+     */
     public function executeGet($params)
+    {
+        $lock = wp_umbrella_get_service('TransientLock');
+
+        if (!$lock->acquire(self::LOCK, self::LOCK_TTL)) {
+            return $this->returnResponse([
+                'success' => false,
+                'code' => self::CODE_RUNNING,
+            ]);
+        }
+
+        try {
+            return $this->listForms();
+        } finally {
+            $lock->release(self::LOCK);
+        }
+    }
+
+    protected function listForms()
     {
         try {
             $inventory = wp_umbrella_get_service('FormsInventory');

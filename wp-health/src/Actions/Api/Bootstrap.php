@@ -13,8 +13,42 @@ class Bootstrap implements ExecuteHooks
         add_action('rest_api_init', [$this, 'register']);
     }
 
+    /**
+     * A REST request for another namespace (a WooCommerce cart or checkout call)
+     * cannot reach our routes, so it does not pay for building them. The index
+     * and batch requests still get them.
+     *
+     * @return bool
+     */
+    protected function servesAnotherNamespace()
+    {
+        if (!$this->isRestRequest() || !isset($GLOBALS['wp']->query_vars['rest_route'])) {
+            return false;
+        }
+
+        $route = $GLOBALS['wp']->query_vars['rest_route'];
+        if (!is_string($route)) {
+            return false;
+        }
+
+        $route = '/' . ltrim(strtolower($route), '/');
+
+        return $route !== '/'
+            && strpos($route, '/wp-umbrella') !== 0
+            && strpos($route, '/batch/') !== 0;
+    }
+
+    protected function isRestRequest()
+    {
+        return defined('REST_REQUEST') && REST_REQUEST;
+    }
+
     public function register()
     {
+        if ($this->servesAnotherNamespace()) {
+            return;
+        }
+
         $controllers = Controllers::getControllers();
 
         foreach ($controllers as $key => $item) {

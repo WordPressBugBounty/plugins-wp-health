@@ -11,7 +11,7 @@ class HtaccessFile
 {
     const MARKER = 'WP Umbrella';
     const HEADERS_MARKER = 'WP Umbrella Headers';
-    const BLOCK_VERSION = 11;
+    const BLOCK_VERSION = 12;
     const UPLOADS_BLOCK_VERSION = 2;
     const SANDBOX_DIRNAME = 'wpu-htcheck';
     const CANARY_DIRNAME = 'wpu-canary';
@@ -181,6 +181,7 @@ class HtaccessFile
      * single-valued headers are unset from the first before they are set in
      * the second. Content-Security-Policy is not: unsetting it would also drop
      * a policy another plugin sends, and two copies of ours are harmless.
+     * X-Powered-By is only removed.
      */
     protected function getSecurityHeaderLines()
     {
@@ -198,9 +199,28 @@ class HtaccessFile
         }
 
         $lines[] = 'Header always set Content-Security-Policy "' . SecurityHeaders::CONTENT_SECURITY_POLICY . '"';
+        $lines[] = 'Header unset X-Powered-By';
         $lines[] = '</IfModule>';
 
         return $lines;
+    }
+
+    /**
+     * The header set as v11 wrote it, before X-Powered-By was removed.
+     */
+    protected function getV11SecurityHeaderLines()
+    {
+        return [
+            '<IfModule mod_headers.c>',
+            'Header unset X-Frame-Options',
+            'Header always set X-Frame-Options "SAMEORIGIN"',
+            'Header unset X-Content-Type-Options',
+            'Header always set X-Content-Type-Options "nosniff"',
+            'Header unset Referrer-Policy',
+            'Header always set Referrer-Policy "strict-origin-when-cross-origin"',
+            'Header always set Content-Security-Policy "' . SecurityHeaders::CONTENT_SECURITY_POLICY . '"',
+            '</IfModule>',
+        ];
     }
 
     /**
@@ -328,6 +348,7 @@ class HtaccessFile
         $lines[] = 'RewriteRule ^wp-includes/js/tinymce/langs/.+\.php - [NC,F,L]';
         $lines[] = 'RewriteRule ^wp-includes/theme-compat/ - [NC,F,L]';
         $lines[] = 'RewriteRule (^|/)\.(git|svn|hg)(/|$) - [NC,F,L]';
+        $lines[] = 'RewriteRule ^wp-content/(plugins|themes)/[^/]+/(readme|changelog)\.(txt|md)(/|$) - [NC,F,L]';
 
         // mod_rewrite is a per-directory module and RewriteRule is rejected
         // inside a <Files> or <FilesMatch> section, so the rewrite form of the
@@ -358,8 +379,8 @@ class HtaccessFile
     }
 
     /**
-     * The blocks as v8, v9 and v10 wrote them, frozen so they cannot drift with
-     * the current one.
+     * The blocks as v8 to v11 wrote them, frozen so they cannot drift with the
+     * current one.
      */
     protected function buildV8HardeningLines($withWpIncludesRule)
     {
@@ -376,6 +397,16 @@ class HtaccessFile
         return $this->buildFrozenHardeningLines($withWpIncludesRule, 10, $this->getV8ProtectedNames() . '|\.nfs[0-9a-f]{8,}|\.maintenance');
     }
 
+    protected function buildV11HardeningLines($withWpIncludesRule)
+    {
+        return $this->buildFrozenHardeningLines(
+            $withWpIncludesRule,
+            11,
+            $this->getV8ProtectedNames() . '|\.nfs[0-9a-f]{8,}|\.maintenance',
+            '(\.|/|$)'
+        );
+    }
+
     protected function getV8ProtectedNames()
     {
         return 'wp-config\.php|\.env|\.user\.ini|debug\.log|error_log|readme\.html|license\.txt'
@@ -383,7 +414,7 @@ class HtaccessFile
             . '|yarn\.lock|pnpm-lock\.yaml|Gemfile\.lock';
     }
 
-    protected function buildFrozenHardeningLines($withWpIncludesRule, $version, $names)
+    protected function buildFrozenHardeningLines($withWpIncludesRule, $version, $names, $scriptEnd = '(/|$)')
     {
         $extensions = '(php[0-9]?|pht|phtm|phtml|phps|phar|sh)';
         $suffixes = '(\.(sql\.gz|sql)(\.|$)'
@@ -399,7 +430,7 @@ class HtaccessFile
         ];
 
         foreach (['uploads', 'upgrade', 'languages', 'fonts', 'gravatars', 'wp-rocket-config'] as $directory) {
-            $lines[] = 'RewriteRule ^wp-content/' . $directory . '/.*\.' . $extensions . '(/|$) - [NC,F,L]';
+            $lines[] = 'RewriteRule ^wp-content/' . $directory . '/.*\.' . $extensions . $scriptEnd . ' - [NC,F,L]';
         }
 
         if ($withWpIncludesRule) {
@@ -617,6 +648,8 @@ class HtaccessFile
         $rulesets = [
             $this->buildHardeningLines(true),
             $this->buildHardeningLines(false),
+            $this->buildV11HardeningLines(true),
+            $this->buildV11HardeningLines(false),
             $this->buildV10HardeningLines(true),
             $this->buildV10HardeningLines(false),
             $this->buildV9HardeningLines(true),
@@ -632,6 +665,7 @@ class HtaccessFile
         $headerSets = [
             [],
             $this->getSecurityHeaderLines(),
+            $this->getV11SecurityHeaderLines(),
             $this->getV10SecurityHeaderLines(),
             $this->getPreviousSecurityHeaderLines(),
         ];
@@ -717,6 +751,15 @@ class HtaccessFile
 
         if ($sandbox !== 'ok') {
             return ['status' => 'error', 'reason' => $sandbox];
+        }
+
+        // The check after the write reads the home page. If the site already
+        // refuses that request (challenge page, maintenance), the check could
+        // never pass, and its failure would blame the rules.
+        $homeBefore = $this->probeCode(home_url('/'));
+
+        if ($homeBefore === null || $homeBefore >= 400) {
+            return ['status' => 'error', 'reason' => 'home_blocked'];
         }
 
         if (!function_exists('insert_with_markers')) {
@@ -1071,6 +1114,10 @@ class HtaccessFile
 
     protected function probeUploadsCanary()
     {
+        if ($this->firewallBlocksUploadsPhp()) {
+            return 'ok';
+        }
+
         $upload = wp_upload_dir();
 
         if (!is_array($upload) || empty($upload['basedir']) || empty($upload['baseurl']) || !empty($upload['error'])) {
@@ -1127,6 +1174,28 @@ class HtaccessFile
         return $state;
     }
 
+    protected function autoPrependFile()
+    {
+        return (string) ini_get('auto_prepend_file');
+    }
+
+    protected function firewallBlocksUploadsPhp()
+    {
+        if (stripos($this->autoPrependFile(), 'mu-plugin-ap.php') === false) {
+            return false;
+        }
+
+        if ((int) get_option('patchstack_license_activated', 0) !== 1
+            || (int) get_option('patchstack_basic_firewall', 0) !== 1
+            || (int) get_option('patchstack_license_free', 1) !== 0) {
+            return false;
+        }
+
+        $rules = get_option('patchstack_firewall_rules_v3_ap', '');
+
+        return is_string($rules) && preg_match('~uploads.{0,80}php~is', $rules) === 1;
+    }
+
     protected function rulesSignature()
     {
         $uploadsPath = $this->getUploadsPath();
@@ -1142,6 +1211,10 @@ class HtaccessFile
 
     protected function measureUploadsPhpExecution()
     {
+        if ($this->firewallBlocksUploadsPhp()) {
+            return 'blocked';
+        }
+
         $upload = wp_upload_dir();
 
         if (!is_array($upload) || empty($upload['basedir']) || empty($upload['baseurl']) || !empty($upload['error'])) {

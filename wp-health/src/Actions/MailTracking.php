@@ -97,6 +97,7 @@ class MailTracking implements ExecuteHooks
     {
         add_action('wp_mail_succeeded', [$this, 'onMailSucceeded']);
         add_action('wp_mail_failed', [$this, 'onMailFailed']);
+        add_filter('pre_wp_mail', [$this, 'onPreWpMail'], PHP_INT_MAX);
         add_filter('wpcf7_spam', [$this, 'onContactForm7Spam'], PHP_INT_MAX, 2);
         add_action('http_api_debug', [$this, 'onHttpResponse'], 10, 5);
 
@@ -168,7 +169,7 @@ class MailTracking implements ExecuteHooks
             $this->submissionToken = wp_generate_uuid4();
         }
 
-        set_transient(self::ASYNC_TRANSIENT_PREFIX . $actionId, $source + ['submission' => $this->submissionToken], self::ASYNC_TRANSIENT_TTL);
+        set_transient(self::ASYNC_TRANSIENT_PREFIX . $actionId, $source + ['submission' => $this->submissionToken, 'page' => $this->resolvePage()], self::ASYNC_TRANSIENT_TTL);
     }
 
     public function onActionBegin($actionId)
@@ -246,6 +247,22 @@ class MailTracking implements ExecuteHooks
 
         wp_umbrella_get_service('MailHealth')->recordSuccess();
         $this->recordForm(true, null);
+    }
+
+    /**
+     * A mailer that sends the email itself (Site Mailer, for one) answers
+     * pre_wp_mail, and WordPress then fires neither wp_mail_succeeded nor
+     * wp_mail_failed: a truthy answer is the email handed over. A false answer
+     * carries no error and may be a mailer that stops emails on purpose, so it
+     * is left uncounted.
+     */
+    public function onPreWpMail($return)
+    {
+        if ($return && !is_wp_error($return)) {
+            $this->onMailSucceeded();
+        }
+
+        return $return;
     }
 
     public function onMailFailed($error)
@@ -463,8 +480,11 @@ class MailTracking implements ExecuteHooks
         $submission = is_scalar($submission) ? (string) $submission : null;
         $visitorRefused = !$success && $this->isVisitorRefused($recipients, $this->hookedVisitorAddresses($integration, $entry, $formId), $error);
 
+        $counted = $this->countSubmission($integration, $formId, $submission);
+
         wp_umbrella_get_service('FormMailStats')->record($integration, $formId, $success, $error, [
-            'submission' => $this->countSubmission($integration, $formId, $submission),
+            'submission' => $counted,
+            'page' => $counted ? $this->resolvePage() : null,
             'visitorRefused' => $visitorRefused,
             'failedSubmission' => !$success && !$visitorRefused && $this->countFailedSubmission($integration, $formId, $submission),
         ]);
@@ -475,6 +495,19 @@ class MailTracking implements ExecuteHooks
         $requestPath = isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '/';
 
         return wp_umbrella_get_service('FormSubmissionResolver')->resolve($_POST, $requestPath);
+    }
+
+    /**
+     * The page the form was submitted from. An email sent later by a scheduled
+     * action takes the page its submission stored with the action.
+     */
+    protected function resolvePage()
+    {
+        if ($this->asyncSource !== null) {
+            return isset($this->asyncSource['page']) && is_array($this->asyncSource['page']) ? $this->asyncSource['page'] : null;
+        }
+
+        return wp_umbrella_get_service('FormSubmissionPage')->resolve($_SERVER);
     }
 
     protected function recordForm($success, $error, $recipients = [])
@@ -494,8 +527,11 @@ class MailTracking implements ExecuteHooks
             && $source['integration'] === ContactForm7::INTEGRATION
             && $this->isVisitorRefused($recipients, $this->contactForm7VisitorAddresses($source['formId']), $error);
 
+        $counted = $this->countSubmission($source['integration'], $source['formId'], $submission);
+
         wp_umbrella_get_service('FormMailStats')->record($source['integration'], $source['formId'], $success, $error, [
-            'submission' => $this->countSubmission($source['integration'], $source['formId'], $submission),
+            'submission' => $counted,
+            'page' => $counted ? $this->resolvePage() : null,
             'visitorRefused' => $visitorRefused,
             'failedSubmission' => !$success && !$visitorRefused && $this->countFailedSubmission($source['integration'], $source['formId'], $submission),
         ]);

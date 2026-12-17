@@ -7,8 +7,23 @@ if (!class_exists('DatabaseImportTable', false)):
         const STATEMENT_SKIPPED = 2;
         const STATEMENT_FILE_SHIFTED = 3;
 
+        /**
+         * Version of the import plan (which files, in which order: importPlan(),
+         * compareImportOrder()). The resume cursor is a byte offset in that order:
+         * bump it whenever the order or the files kept change, so that a restore
+         * resumed by a newer script restarts instead of following a cursor of the
+         * older order. Version 1: every script before it, which wrote no version.
+         */
+        const PLAN_VERSION = 2;
+
+        /** First line of every v5 dump file, which then ends with an end / continues mark */
+        const FORMAT_HEADER = "-- Umbrella dump format 2\n";
+
         protected $socket;
         protected $allowCollationFallback;
+
+        /** @var string[] SET statements of the first file of the table being imported */
+        protected $sessionPreamble = [];
 
         /**
          * @param UmbrellaWebSocket $socket
@@ -301,7 +316,7 @@ if (!class_exists('DatabaseImportTable', false)):
          */
         protected function splitOversizedInsert(UmbrellaConnectionInterface $connection, $statements, $realMaxPacket)
         {
-            if (!preg_match('/^\s*(INSERT\s+(?:IGNORE\s+)?INTO\s+`[^`]+`(?:\s*\([^)]*\))?\s+VALUES\s*)\(/is', $statements, $m)) {
+            if (!preg_match('/^\s*(INSERT\s+(?:IGNORE\s+)?INTO\s+`(?:[^`]|``)+`(?:\s*\((?>\s*(?:`(?:[^`]|``)*+`|[^`()\s,]++)\s*,?)*+\s*\))?\s+VALUES\s*)\(/is', $statements, $m)) {
                 return null;
             }
             if (!$this->isByteScanConsistentWithServer($connection)) {
@@ -471,6 +486,8 @@ if (!class_exists('DatabaseImportTable', false)):
                                 } catch (Exception $eReset) {
                                     // best effort, the retry below re-establishes the connection anyway
                                 }
+                                // and the table's session settings (TIME_ZONE...) its first file set
+                                $this->replaySessionPreamble($connection);
                                 if ($realMaxPacket && (strlen($statements) * 1.2) > $realMaxPacket) {
                                     // We are certain that the packet size is too big.
                                     $connection->execute(sprintf('SET GLOBAL max_allowed_packet=%d', strlen($statements) + 1024 * 1024));
@@ -626,6 +643,16 @@ if (!class_exists('DatabaseImportTable', false)):
                 $scanner->seek($dump->processed);
             }
 
+            // The session settings (TIME_ZONE, SQL_MODE, ...) are at the top of the
+            // table's first file only (v4 and v5 rotating files). A part, or a file
+            // resumed past its top, runs them again first: in a new request (or
+            // after a reconnect) the session would otherwise read TIMESTAMP values
+            // in the server's zone instead of the dump's UTC.
+            $this->sessionPreamble = self::sessionPreambleOf($filePath);
+            if ($dump->processed !== 0 || self::tableOfFile(basename($filePath))[1] > 1) {
+                $this->replaySessionPreamble($connection);
+            }
+
             // Drop-then-recreate each table in place, then move on. We do NOT
             // drop every table up front: FOREIGN_KEY_CHECKS is disabled for the
             // import so per-table ordering is safe, and dropping all tables
@@ -724,10 +751,232 @@ if (!class_exists('DatabaseImportTable', false)):
         }
 
         /**
-         * Resume cursor as a glob-order PREFIX byte offset, matching exactly how
+         * The table a dump file belongs to and its place among that table's files.
+         * Every step of the restore groups and orders the files with this one rule
+         * (chains, stale parts, left-out tables, names reported, resume cursor):
+         * - `<t>.sql.partNNNN.sql`: part NNNN of `<t>` (v5 key-cut parts);
+         * - `<t>.partN.sql`, N >= 2: part N of `<t>`. The rotating files of
+         *   is_sql_partitioned (v4 and v5) are `<t>/<t>.sql` and `<t>/<t>.partN.sql`
+         *   on the mirror, flattened by the archive extractor. Such a file is
+         *   imported only after `<t>.sql`; without it the file is the part of a
+         *   table whose first file is missing, like an orphan key-cut part: never
+         *   imported, `<t>` is reported as not restored and left as it is. A real
+         *   table literally named "<t>.partN" would be taken for such a part; no
+         *   WordPress table is named so;
+         * - any other `<t>.sql`: the first file of `<t>` (number 1).
+         *
+         * @param string $name Base name of the dump file
+         * @return array [table name, number: 1 for the first file, N for part N]
+         */
+        public static function tableOfFile($name)
+        {
+            if (preg_match('/^(.+)\.sql\.part(\d+)\.sql$/', $name, $part)
+                || (preg_match('/^(.+)\.part(\d+)\.sql$/', $name, $part) && (int) $part[2] > 1)) {
+                return [$part[1], (int) $part[2]];
+            }
+
+            return [preg_replace('/\.sql$/', '', $name), 1];
+        }
+
+        /**
+         * Import order of two dump files: table by table (in the glob order of
+         * their first files), and in a table the first file, then its parts in
+         * numeric order (part2, ..., part9, part10). The first file holds the DROP
+         * TABLE: it must run before the parts, on a first run as on a resume.
+         */
+        public static function compareImportOrder($a, $b)
+        {
+            $fileA = self::tableOfFile(basename($a));
+            $fileB = self::tableOfFile(basename($b));
+
+            return strcmp($fileA[0] . '.sql', $fileB[0] . '.sql') ?: ($fileA[1] - $fileB[1]) ?: strcmp($a, $b);
+        }
+
+        /**
+         * What the restore imports, in which order, and the tables it leaves as
+         * they are on the site.
+         *
+         * A table is imported from its first file then its parts. With the end /
+         * continues marks (v5), only the files its chain leads to, and only when
+         * the chain reaches its end; the other parts of the table are stale and
+         * skipped. A file that starts with the v5 format header always ends
+         * with a mark: without it the file was cut. Without marks (v4 and older
+         * backups), a single file, or a first file followed by rotating parts
+         * numbered 2..N with no gap, the last of them ending with the footer of
+         * the dump. Any other table (missing or cut part, parts without their
+         * first file, key-cut parts without marks) is reported and none of its
+         * files is imported.
+         *
+         * @param string[] $files Paths of the dump files
+         * @return array 'files' to import in order, 'tablesMissingParts' (table
+         *               names), 'staleFiles', 'tables' (number of tables imported)
+         */
+        public static function importPlan(array $files)
+        {
+            $tables = [];
+            foreach ($files as $file) {
+                list($table, $number) = self::tableOfFile(basename($file));
+                if ($number === 1) {
+                    $tables[$table]['first'] = $file;
+                } else {
+                    $tables[$table]['parts'][basename($file)] = $file;
+                }
+            }
+            uksort($tables, function ($a, $b) {
+                return strcmp($a . '.sql', $b . '.sql');
+            });
+
+            $plan = ['files' => [], 'tablesMissingParts' => [], 'staleFiles' => [], 'tables' => 0];
+            foreach ($tables as $table => $dump) {
+                $parts = isset($dump['parts']) ? $dump['parts'] : [];
+                $chain = isset($dump['first']) ? self::partsReachedUntilTheEnd($table, $dump['first'], $parts) : false;
+                if ($chain === false) {
+                    $plan['tablesMissingParts'][] = (string) $table;
+                    continue;
+                }
+                $kept = array_merge([$dump['first']], array_values(array_intersect_key($parts, $chain)));
+                usort($kept, [__CLASS__, 'compareImportOrder']);
+                $plan['files'] = array_merge($plan['files'], $kept);
+                $plan['staleFiles'] = array_merge($plan['staleFiles'], array_values(array_diff_key($parts, $chain)));
+                $plan['tables']++;
+            }
+
+            return $plan;
+        }
+
+        /**
+         * @param string[] $parts Paths of the table's parts by base name
+         * @return array|false The base names of the parts to import with the
+         *                     first file, as keys (all of them for a dump
+         *                     without marks that can be imported as a whole);
+         *                     false when the table must not be imported
+         */
+        protected static function partsReachedUntilTheEnd($table, $first, array $parts)
+        {
+            $reached = [];
+            $path = $first;
+            $number = 1;
+            while (true) {
+                $tail = (string) @file_get_contents($path, false, null, max(0, filesize($path) - 256));
+                if (!preg_match('/-- Umbrella table (end|continues in ([^\n]+?))\s*$/', $tail, $marker)) {
+                    // A v5 first file without its last line was cut, not an older dump
+                    return $path === $first && !self::startsWithFormatHeader($first) ? self::unmarkedParts($parts) : false;
+                }
+                if ($marker[1] === 'end') {
+                    return $reached;
+                }
+                $next = self::tableOfFile($marker[2]);
+                if ($next[0] !== (string) $table || $next[1] <= $number || !isset($parts[$marker[2]])) {
+                    return false;
+                }
+                $reached[$marker[2]] = true;
+                $path = $parts[$marker[2]];
+                $number = $next[1];
+            }
+        }
+
+        /**
+         * A first file without marks: a single-file dump, or the first of the
+         * rotating files of an older backup, whose parts all follow it. Key-cut
+         * parts and v5 files always carry marks: without them the table is not
+         * imported.
+         *
+         * The rotating files of a v4 dump hold one dumpTupleTable() output cut
+         * by size: the header in the first file, the footer as the last write,
+         * whole, in the last file. A last part without that footer means the
+         * parts after it were lost.
+         */
+        protected static function unmarkedParts(array $parts)
+        {
+            $numbers = [];
+            foreach ($parts as $name => $path) {
+                if (preg_match('/\.sql\.part\d+\.sql$/', $name) || self::startsWithFormatHeader($path)) {
+                    return false;
+                }
+                $numbers[$name] = self::tableOfFile($name)[1];
+            }
+            if (!$numbers) {
+                return [];
+            }
+
+            asort($numbers);
+            if (array_values($numbers) !== range(2, count($numbers) + 1)) {
+                return false;
+            }
+
+            $names = array_keys($numbers);
+            $last = $parts[end($names)];
+            $tail = (string) @file_get_contents($last, false, null, max(0, filesize($last) - 256));
+            if (!preg_match('{SET SQL_NOTES=@OLD_SQL_NOTES \*/;\s*$}', $tail)) {
+                return false;
+            }
+
+            return array_fill_keys($names, true);
+        }
+
+        /**
+         * @param string $path
+         * @return bool Whether the file is a v5 dump file, which ends with a mark
+         */
+        protected static function startsWithFormatHeader($path)
+        {
+            return (string) @file_get_contents($path, false, null, 0, strlen(self::FORMAT_HEADER)) === self::FORMAT_HEADER;
+        }
+
+        /**
+         * The SET statements at the top of the first file of the file's table,
+         * before its DROP TABLE (TIME_ZONE, SQL_MODE, UNIQUE_CHECKS...), but
+         * SET NAMES / character_set_client, which the import skips anyway.
+         *
+         * @param string $path A dump file of the table
+         * @return string[]
+         */
+        protected static function sessionPreambleOf($path)
+        {
+            $first = dirname($path) . DIRECTORY_SEPARATOR . self::tableOfFile(basename($path))[0] . '.sql';
+            $handle = @fopen($first, 'rb');
+            if (!$handle) {
+                return [];
+            }
+
+            $statements = [];
+            $read = 0;
+            while ($read < 65536 && ($line = fgets($handle)) !== false) {
+                $read += strlen($line);
+                if (preg_match('{^\s*DROP\s+TABLE\b}i', $line)) {
+                    break;
+                }
+                if (preg_match('{^\s*(/\*!\d+\s+SET\s+(?!NAMES\s|character_set_client\s*=).*\*/;)\s*$}i', $line, $statement)) {
+                    $statements[] = $statement[1];
+                }
+            }
+            fclose($handle);
+
+            return $statements;
+        }
+
+        /**
+         * Runs the session settings of the table being imported, best effort:
+         * a setting the server refuses does not stop the import.
+         */
+        protected function replaySessionPreamble(UmbrellaConnectionInterface $connection)
+        {
+            foreach ($this->sessionPreamble as $statement) {
+                try {
+                    $connection->execute($statement);
+                } catch (Exception $e) {
+                    $this->socket->sendLog('Could not set again the session setting ' . $statement . ': ' . $e->getMessage(), true);
+                }
+            }
+        }
+
+        /**
+         * Resume cursor as an import-order PREFIX byte offset, matching exactly how
          * DatabaseRestoration redistributes UMBRELLA_DATABASE_CURSOR on resume:
-         * it re-globs the *.sql files (PHP sorts glob() alphabetically) and fills
-         * each file's `processed` in that order until the cursor is exhausted.
+         * it re-globs the *.sql files, orders them with importPlan() (table by
+         * table, first file then parts in numeric order: compareImportOrder())
+         * and fills each file's `processed` in that order until the cursor is
+         * exhausted.
          *
          * It must therefore be a single contiguous prefix: the sum of the sizes
          * of the fully-imported leading files plus the partial offset of the
@@ -739,7 +988,11 @@ if (!class_exists('DatabaseImportTable', false)):
          * a statement boundary and seek() would land mid-line, corrupting the
          * resumed import. Any progress on files after the first incomplete one is
          * intentionally dropped; those files are re-imported from scratch on
-         * resume (idempotent, each dump starts with DROP TABLE IF EXISTS).
+         * resume. That stays idempotent because the first file of each table
+         * starts with DROP TABLE IF EXISTS and its parts, which do not, come
+         * right after it in that order (`<t>.part10.sql` after `<t>.part9.sql`,
+         * both after `<t>.sql`): a part is never re-imported without its first
+         * file, and the first file never runs again after its parts.
          *
          * @return int
          */
@@ -747,7 +1000,7 @@ if (!class_exists('DatabaseImportTable', false)):
         {
             $files = $state->files;
             usort($files, function ($a, $b) {
-                return strcmp($a->path, $b->path);
+                return self::compareImportOrder($a->path, $b->path);
             });
 
             $cursor = 0;

@@ -97,6 +97,13 @@ if (!class_exists('UmbrellaDatabaseFunction', false)):
             return $info;
         }
 
+        public static function isRestorationTable($tableName)
+        {
+            $pattern = '/^(umbs|umbp|umbo)_[0-9a-f]{32}_[A-Za-z0-9_]+$/D';
+
+            return strlen($tableName) <= 64 && preg_match($pattern, $tableName) === 1;
+        }
+
         public static function getListTables(UmbrellaConnectionInterface $connection, UmbrellaContext $context)
         {
             $tableNames = $context->getTables();
@@ -119,6 +126,10 @@ if (!class_exists('UmbrellaDatabaseFunction', false)):
 
             foreach ($tables as $table) {
                 if (!in_array($table['name'], $tableNames, true)) {
+                    continue;
+                }
+
+                if (self::isRestorationTable($table['name'])) {
                     continue;
                 }
 

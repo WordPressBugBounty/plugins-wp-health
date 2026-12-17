@@ -29,7 +29,7 @@ class CleanupModule extends AbstractController
         if ($isRestoreCleanup) {
             $names = array_merge(
                 $names,
-                ['restore.php', 'restore_error_log', 'restore_error_log.php', 'restore_attempts']
+                ['restore.php', 'restore_error_log', 'restore_error_log.php', 'restore_attempts', 'restore_failed']
             );
         }
 

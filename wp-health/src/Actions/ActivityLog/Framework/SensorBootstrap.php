@@ -25,8 +25,8 @@ defined('ABSPATH') or die('Cheatin&#8217; uh?');
  *   log is enabled in settings, schedules the sync and registers all
  *   sensors (sensors are added in #210 to #213, see the TODO list below).
  *
- * Discovered automatically by Kernel::buildClasses() because the file lives
- * under src/Actions/ and the class implements ExecuteHooks.
+ * Registered through src/Core/Container/class-map.php, which
+ * bin/generate-class-map.php builds from src/Actions/.
  */
 class SensorBootstrap implements ExecuteHooks, ActivationHook, DeactivationHook
 {

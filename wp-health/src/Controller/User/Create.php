@@ -17,6 +17,10 @@ class Create extends AbstractController
         $firstName = isset($params['first_name']) ? sanitize_text_field((string) $params['first_name']) : '';
         $lastName = isset($params['last_name']) ? sanitize_text_field((string) $params['last_name']) : '';
 
+        if (!defined('WP_UMBRELLA_PROCESS_FROM_UMBRELLA')) {
+            define('WP_UMBRELLA_PROCESS_FROM_UMBRELLA', true);
+        }
+
         $manageUser = \wp_umbrella_get_service('ManageUser');
 
         try {

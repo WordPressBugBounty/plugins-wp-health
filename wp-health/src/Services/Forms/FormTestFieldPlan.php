@@ -95,6 +95,11 @@ class FormTestFieldPlan
                         $field['value'] = '1';
                     }
                     break;
+                case 'captchar':
+                    // The answer to a CAPTCHA image: checked even without a star, and only a person can read it.
+                    $unsupportedType = $unsupportedType === null ? 'captchar' : $unsupportedType;
+                    $field['leaveEmpty'] = true;
+                    break;
                 case 'quiz':
                     $questions = array_values(array_filter((array) $tag->raw_values, 'strlen'));
                     if (count($questions) !== 1) {

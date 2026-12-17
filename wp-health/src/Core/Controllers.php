@@ -177,7 +177,7 @@ abstract class Controllers
                 'methods' => [
                     [
                         'method' => 'POST',
-                        'class' => \WPUmbrella\Controller\BackupV4\UploadModule::class,
+                        'class' => \WPUmbrella\Controller\BackupV4\UploadModuleV5::class,
 
                         'options' => [
                             'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
@@ -408,6 +408,19 @@ abstract class Controllers
                     ],
                 ]
             ],
+            '/v1/security/rotate-salts' => [
+                'route' => '/security/rotate-salts',
+                'methods' => [
+                    [
+                        'method' => 'POST',
+                        'class' => \WPUmbrella\Controller\Security\RotateSalts::class,
+                        'options' => [
+                            'prevent_active' => true,
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
             '/v1/security/analysis' => [
                 'route' => '/security/analysis',
                 'methods' => [
@@ -427,6 +440,54 @@ abstract class Controllers
                     [
                         'method' => 'POST',
                         'class' => \WPUmbrella\Controller\Security\CleanHiddenAdmin::class,
+                        'options' => [
+                            'prevent_active' => true,
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                    [
+                        // Thanks some hostings
+                        'method' => 'GET',
+                        'class' => \WPUmbrella\Controller\Security\CleanHiddenAdmin::class,
+                        'options' => [
+                            'prevent_active' => true,
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/security/admin-validation' => [
+                'route' => '/security/admin-validation',
+                'methods' => [
+                    [
+                        'method' => 'GET',
+                        'class' => \WPUmbrella\Controller\Security\AdminValidationList::class,
+                        'options' => [
+                            'prevent_active' => true,
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/security/admin-validation/approve' => [
+                'route' => '/security/admin-validation/approve',
+                'methods' => [
+                    [
+                        'method' => 'POST',
+                        'class' => \WPUmbrella\Controller\Security\AdminValidationApprove::class,
+                        'options' => [
+                            'prevent_active' => true,
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/security/admin-validation/reject' => [
+                'route' => '/security/admin-validation/reject',
+                'methods' => [
+                    [
+                        'method' => 'POST',
+                        'class' => \WPUmbrella\Controller\Security\AdminValidationReject::class,
                         'options' => [
                             'prevent_active' => true,
                             'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
@@ -1204,6 +1265,19 @@ abstract class Controllers
                     ],
                 ]
             ],
+            '/v1/core-upgrade-database' => [
+                'route' => '/core-upgrade-database',
+                'methods' => [
+                    [
+                        'method' => 'POST',
+                        'class' => \WPUmbrella\Controller\Core\UpgradeDatabase::class,
+                        'options' => [
+                            'prevent_active' => true,
+                            'permission' => Controller::PERMISSION_WITH_SECRET_TOKEN,
+                        ]
+                    ],
+                ]
+            ],
             '/v1/update-translations' => [
                 'route' => '/update-translations',
                 'methods' => [
@@ -1326,6 +1400,19 @@ abstract class Controllers
                     [
                         'method' => 'POST',
                         'class' => \WPUmbrella\Controller\Options\SelfUninstall::class,
+                        'options' => [
+                            'prevent_active' => true,
+                            'permission' => Controller::PERMISSION_WITH_SIGNATURE,
+                        ]
+                    ],
+                ]
+            ],
+            '/v1/restore-router' => [
+                'route' => '/restore-router',
+                'methods' => [
+                    [
+                        'method' => 'POST',
+                        'class' => \WPUmbrella\Controller\RestoreV5\RouterName::class,
                         'options' => [
                             'prevent_active' => true,
                             'permission' => Controller::PERMISSION_WITH_SIGNATURE,

@@ -10,10 +10,51 @@ class Migration implements ExecuteHooks
 
     const PAIRING_RETRY_LOCK_TTL = 900;
 
+    const PAIRING_RETRY_LOCK_MAX_TTL = 21600;
+
+    const PAIRING_FAILURES_OPTION = 'wp_umbrella_pairing_failures';
+
+    const RESTORE_FILES_STATE_OPTION = 'wp_umbrella_restore_files_state';
+
     public function hooks()
     {
         add_action('admin_init', [$this, 'upgrader']);
         add_action('admin_init', [$this, 'ensurePaired']);
+        add_action('update_option_home', [$this, 'syncRestoreFiles']);
+    }
+
+    /**
+     * Writes or removes key.json and the root router from the options. Runs on a plugin update, and on the first
+     * admin page after the home URL or the router filter changed, whatever changed them; never on every admin page.
+     */
+    public function syncRestoreFiles()
+    {
+        try {
+            $keyed = wp_umbrella_get_service('RunnerKeyFile')->syncFromOptions();
+            wp_umbrella_get_service('RootRouter')->sync($keyed);
+            update_option(self::RESTORE_FILES_STATE_OPTION, $this->restoreFilesState(), true);
+        } catch (\Throwable $e) {
+        }
+    }
+
+    /**
+     * @return string
+     */
+    protected function restoreFilesState()
+    {
+        return home_url() . '|' . (\WPUmbrella\Services\RestoreV5\RunnerKeyFile::enabled() ? '1' : '0');
+    }
+
+    /**
+     * @return bool
+     */
+    protected function restoreFilesStateChanged()
+    {
+        try {
+            return get_option(self::RESTORE_FILES_STATE_OPTION) !== $this->restoreFilesState();
+        } catch (\Throwable $e) {
+            return false;
+        }
     }
 
     public function ensurePaired()
@@ -32,9 +73,16 @@ class Migration implements ExecuteHooks
             return;
         }
 
-        set_transient(self::PAIRING_RETRY_LOCK_OPTION, 1, self::PAIRING_RETRY_LOCK_TTL);
+        $failures = (int) get_option(self::PAIRING_FAILURES_OPTION, 0);
+        $lockTtl = min(self::PAIRING_RETRY_LOCK_TTL * (2 ** min($failures, 10)), self::PAIRING_RETRY_LOCK_MAX_TTL);
+        set_transient(self::PAIRING_RETRY_LOCK_OPTION, 1, $lockTtl);
 
-        $pairingService->runPairing();
+        if ($pairingService->runPairing()) {
+            delete_option(self::PAIRING_FAILURES_OPTION);
+            return;
+        }
+
+        update_option(self::PAIRING_FAILURES_OPTION, $failures + 1, false);
     }
 
     protected function updateMuPlugin()
@@ -61,6 +109,23 @@ class Migration implements ExecuteHooks
         return true;
     }
 
+    protected function refreshMuPlugin()
+    {
+        try {
+            $installed = WPMU_PLUGIN_DIR . '/InitUmbrella.php';
+            $packaged = WP_UMBRELLA_DIR . '/src/Core/MuPlugins/InitUmbrella.php';
+
+            if (!is_file($installed) || !is_file($packaged)) {
+                return;
+            }
+
+            if (hash_file('sha256', $installed) !== hash_file('sha256', $packaged)) {
+                $this->updateMuPlugin();
+            }
+        } catch (\Throwable $e) {
+        }
+    }
+
     public function upgrader()
     {
         if (!current_user_can('manage_options')) {
@@ -68,8 +133,14 @@ class Migration implements ExecuteHooks
         }
 
         $currentVersion = get_option('wphealth_version');
+        $updated = version_compare($currentVersion, WP_UMBRELLA_VERSION, '<');
 
-        if (version_compare($currentVersion, WP_UMBRELLA_VERSION, '<')) {
+        if ($updated || $this->restoreFilesStateChanged()) {
+            $this->syncRestoreFiles();
+        }
+
+        if ($updated) {
+            $this->refreshMuPlugin();
             update_option('wphealth_version', WP_UMBRELLA_VERSION, false);
         }
 

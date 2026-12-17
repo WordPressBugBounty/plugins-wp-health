@@ -156,6 +156,12 @@ class Option
             wp_umbrella_get_service('ConnectionState')->clear();
         }
 
+        try {
+            $keyed = wp_umbrella_get_service('RunnerKeyFile')->sync($options);
+            wp_umbrella_get_service('RootRouter')->sync($keyed);
+        } catch (\Throwable $e) {
+        }
+
         return $this;
     }
 

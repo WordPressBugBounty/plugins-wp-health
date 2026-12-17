@@ -83,6 +83,10 @@ class CommunityIpFilter
             return null;
         }
 
+        if (wp_umbrella_outbound_blocked() !== null) {
+            return null;
+        }
+
         $url = sprintf(
             '%s/v1/projects/%s/login-guard/filter',
             WP_UMBRELLA_NEW_API_URL,

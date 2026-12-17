@@ -81,6 +81,17 @@ class ContainerSkypress implements ManageContainer {
     }
 
     /**
+     * Set services from a map of name to class, without loading the classes.
+     *
+     * @param array $services
+     */
+    public function setServiceMap(array $services) {
+        $this->services = $services;
+
+        return $this;
+    }
+
+    /**
      * Set a service.
      *
      * @param string $service

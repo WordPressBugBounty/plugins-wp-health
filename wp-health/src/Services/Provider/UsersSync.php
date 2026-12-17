@@ -7,7 +7,14 @@ class UsersSync
 
     const WOOCOMMERCE_CUSTOMER_ROLE = 'customer';
 
+    const NO_ROLE_CAPABILITIES = 'a:0:{}';
+
     /**
+     * Reads the users of the site through their capabilities row only: one row
+     * per user, filtered and paged in SQL. A WP_User_Query with role filters
+     * joins usermeta once per filter, and on sites that keep many meta rows
+     * per user (LMS, memberships) those joins ran for hours.
+     *
      * @param int $offset
      * @param int $number
      * @param string|null $role
@@ -16,25 +23,10 @@ class UsersSync
     public function getPage($offset, $number, $role = null)
     {
         $excludedRoles = $this->getExcludedRoles();
-
-        $args = [
-            'fields' => ['ID', 'user_login', 'user_email', 'display_name', 'user_registered'],
-            'count_total' => true,
-            'orderby' => 'ID',
-            'order' => 'ASC',
-            'offset' => $offset,
-            'number' => $number,
-            'role__in' => array_values(array_diff(array_keys(wp_roles()->roles), $excludedRoles)),
-            'role__not_in' => $excludedRoles,
-        ];
-
-        if (!empty($role)) {
-            $args['role'] = $role;
-        }
-
-        $query = new \WP_User_Query($args);
-        $rows = $query->get_results();
-        $rolesByUser = $this->getRolesByUser(wp_list_pluck($rows, 'ID'));
+        $rows = $this->getUsersPage($excludedRoles, $role, $offset, $number);
+        $registeredRoles = wp_roles()->roles;
+        $reservedUsernames = wp_umbrella_get_service('ReservedUsernames');
+        $pendingIds = wp_umbrella_get_service('AdminValidation')->getPendingIds();
 
         $users = [];
         foreach ($rows as $row) {
@@ -45,12 +37,14 @@ class UsersSync
                 'user_email' => $row->user_email,
                 'display_name' => $row->display_name,
                 'user_registered' => $row->user_registered,
-                'roles' => isset($rolesByUser[$id]) ? $rolesByUser[$id] : [],
+                'roles' => $this->getRegisteredRoles($row->meta_value, $registeredRoles),
+                'reserved_login' => $reservedUsernames->isReserved($row->user_login),
+                'admin_validation_pending' => in_array($id, $pendingIds, true),
             ];
         }
 
         return [
-            'total' => (int) $query->get_total(),
+            'total' => $this->countUsers($excludedRoles, $role),
             'offset' => $offset,
             'number' => $number,
             'users' => $users,
@@ -72,41 +66,96 @@ class UsersSync
     }
 
     /**
-     * @param int[] $userIds
-     * @return array<int, string[]>
+     * @param string[] $excludedRoles
+     * @param string|null $role
+     * @param int $offset
+     * @param int $number
+     * @return object[] the user columns and its capabilities, by ID
      */
-    protected function getRolesByUser($userIds)
+    protected function getUsersPage($excludedRoles, $role, $offset, $number)
     {
-        if (empty($userIds)) {
+        global $wpdb;
+
+        list($where, $args) = $this->buildCapabilitiesWhere($excludedRoles, $role);
+
+        return (array) $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT u.ID, u.user_login, u.user_email, u.display_name, u.user_registered, m.meta_value FROM {$wpdb->usermeta} m INNER JOIN {$wpdb->users} u ON u.ID = m.user_id WHERE $where ORDER BY m.user_id ASC LIMIT %d OFFSET %d",
+                array_merge($args, [(int) $number, (int) $offset])
+            )
+        );
+    }
+
+    /**
+     * @param string[] $excludedRoles
+     * @param string|null $role
+     * @return int
+     */
+    protected function countUsers($excludedRoles, $role)
+    {
+        global $wpdb;
+
+        list($where, $args) = $this->buildCapabilitiesWhere($excludedRoles, $role);
+
+        return (int) $wpdb->get_var(
+            $wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->usermeta} m INNER JOIN {$wpdb->users} u ON u.ID = m.user_id WHERE $where", $args)
+        );
+    }
+
+    /**
+     * A user is on the site when it has a capabilities row that is not empty.
+     *
+     * @param string[] $excludedRoles
+     * @param string|null $role
+     * @return array [string $where, array $args]
+     */
+    protected function buildCapabilitiesWhere($excludedRoles, $role)
+    {
+        global $wpdb;
+
+        $where = 'm.meta_key = %s AND m.meta_value != %s';
+        $args = [$wpdb->get_blog_prefix() . 'capabilities', self::NO_ROLE_CAPABILITIES];
+
+        foreach ($excludedRoles as $excludedRole) {
+            $where .= ' AND m.meta_value NOT LIKE %s';
+            $args[] = $this->roleLikePattern($excludedRole);
+        }
+
+        if (!empty($role)) {
+            $where .= ' AND m.meta_value LIKE %s';
+            $args[] = $this->roleLikePattern($role);
+        }
+
+        return [$where, $args];
+    }
+
+    /**
+     * @param string $role
+     * @return string
+     */
+    protected function roleLikePattern($role)
+    {
+        global $wpdb;
+
+        return '%' . $wpdb->esc_like('"' . $role . '"') . '%';
+    }
+
+    /**
+     * @param string $capabilities serialized capabilities row
+     * @param array $registeredRoles
+     * @return string[]
+     */
+    protected function getRegisteredRoles($capabilities, $registeredRoles)
+    {
+        $userCapabilities = maybe_unserialize($capabilities);
+
+        if (!is_array($userCapabilities)) {
             return [];
         }
 
-        global $wpdb;
-
-        $userIds = array_map('intval', $userIds);
-        $placeholders = implode(',', array_fill(0, count($userIds), '%d'));
-
-        $metas = $wpdb->get_results(
-            $wpdb->prepare(
-                "SELECT user_id, meta_value FROM {$wpdb->usermeta} WHERE meta_key = %s AND user_id IN ($placeholders)",
-                array_merge([$wpdb->get_blog_prefix() . 'capabilities'], $userIds)
-            )
-        );
-
-        $registeredRoles = wp_roles()->roles;
-        $rolesByUser = [];
-        foreach ((array) $metas as $meta) {
-            $capabilities = maybe_unserialize($meta->meta_value);
-            if (!is_array($capabilities)) {
-                continue;
-            }
-
-            $rolesByUser[(int) $meta->user_id] = array_values(array_filter(array_keys($capabilities), function ($key) use ($registeredRoles) {
-                return isset($registeredRoles[$key]);
-            }));
-        }
-
-        return $rolesByUser;
+        return array_values(array_filter(array_keys($userCapabilities), function ($key) use ($registeredRoles) {
+            return isset($registeredRoles[$key]);
+        }));
     }
 
     /**

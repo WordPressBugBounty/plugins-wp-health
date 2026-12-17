@@ -40,6 +40,10 @@ class FormMailStats
             $entry['lastSubmissionAt'] = gmdate('c');
         }
 
+        if (!empty($context['page'])) {
+            $entry['submissionPage'] = ['postId' => $context['page']['postId'], 'url' => $context['page']['url'], 'at' => gmdate('c')];
+        }
+
         $stats[$key] = $entry;
 
         $this->save($stats);

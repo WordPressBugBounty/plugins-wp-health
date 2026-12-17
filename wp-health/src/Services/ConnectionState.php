@@ -21,7 +21,13 @@ class ConnectionState
 
     const CHECKED_KEY = 'wp_umbrella_connection_checked';
 
-    protected $refusalCodes = ['invalid_token', 'site_not_found'];
+    const BACKOFF_OPTION = 'wp_umbrella_refusal_backoff';
+
+    const BACKOFF_BASE_SECONDS = 300;
+
+    const BACKOFF_MAX_SECONDS = 21600;
+
+    protected $refusalCodes = ['invalid_token', 'site_not_found', 'missing_credential'];
 
     /**
      * @param int $status HTTP status, 0 when no answer came back
@@ -80,8 +86,42 @@ class ConnectionState
         $this->store($stored);
     }
 
+    /**
+     * After a refusal the API is not called again for 5 minutes, doubling on
+     * each refusal up to 6 hours.
+     */
+    public function armBackoff()
+    {
+        $backoff = get_option(self::BACKOFF_OPTION, []);
+        $failures = is_array($backoff) && isset($backoff['failures']) ? (int) $backoff['failures'] + 1 : 1;
+        $delay = min(self::BACKOFF_BASE_SECONDS * (2 ** min($failures - 1, 10)), self::BACKOFF_MAX_SECONDS);
+
+        update_option(self::BACKOFF_OPTION, [
+            'failures' => $failures,
+            'until' => time() + $delay,
+        ], false);
+    }
+
+    public function isBackingOff()
+    {
+        $backoff = get_option(self::BACKOFF_OPTION, []);
+
+        return is_array($backoff) && isset($backoff['until']) && time() < (int) $backoff['until'];
+    }
+
+    public function clearBackoff()
+    {
+        if (get_option(self::BACKOFF_OPTION, null) === null) {
+            return;
+        }
+
+        delete_option(self::BACKOFF_OPTION);
+    }
+
     public function clear()
     {
+        $this->clearBackoff();
+
         if (get_option(self::OPTION, null) === null) {
             return;
         }

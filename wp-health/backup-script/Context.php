@@ -7,6 +7,10 @@ if (!class_exists('UmbrellaContext', false)):
 
         const CHECKSUM_SUFFIX = 'umb_checksum';
 
+        // Only the exact names the restore-v5 runner creates, at any depth so a site in a
+        // subdirectory is covered: a customer folder such as uploads/umb_staging-2024 is kept.
+        const RESTORE_V5_DIRECTORIES = '#[\\\\/](umb_(runtime|staging|rollback)-[0-9a-f]{32}|(wp-content|app)[\\\\/]wp-umbrella-runner)([\\\\/]|$)#';
+
         const DEFAULT_EXTENSION_EXCLUDED = [
             'gz',
             'zip',
@@ -73,6 +77,10 @@ if (!class_exists('UmbrellaContext', false)):
             DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'cache',
             DIRECTORY_SEPARATOR . 'umb_checksum',
             DIRECTORY_SEPARATOR . 'umb_database',
+            DIRECTORY_SEPARATOR . 'umb_runtime-*',
+            DIRECTORY_SEPARATOR . 'umb_staging-*',
+            DIRECTORY_SEPARATOR . 'umb_rollback-*',
+            DIRECTORY_SEPARATOR . 'wp-umbrella-runner',
             DIRECTORY_SEPARATOR . '.well-known',
             DIRECTORY_SEPARATOR . 'wp-snapshots',
             DIRECTORY_SEPARATOR . 'wp-content' . DIRECTORY_SEPARATOR . 'wpvivid_uploads',
@@ -109,6 +117,7 @@ if (!class_exists('UmbrellaContext', false)):
             // customer's own restore.php, wherever it lives, in their backup.
             '^restore.php',
             '^restore_attempts',
+            '^restore_failed',
             '^cloner_attempts',
         ];
 
@@ -232,6 +241,7 @@ if (!class_exists('UmbrellaContext', false)):
             // dumps must never travel into the next backup.
             $this->addExcludedDirectory(DIRECTORY_SEPARATOR . self::SUFFIX . '-*');
             $this->addExcludedDirectory(DIRECTORY_SEPARATOR . self::CHECKSUM_SUFFIX . '-*');
+            $this->addExcludedDirectory(self::RESTORE_V5_DIRECTORIES);
         }
 
         public function getAction()

@@ -11,6 +11,8 @@ class UpgraderTempBackup
 
     const MANIFEST_FILE = '.umbrella-backup-manifest.json';
 
+    const MANIFEST_VERSION = 2;
+
     protected static $staleBackupsSwept = false;
 
     protected $copyRetryBudget = 20;
@@ -405,12 +407,19 @@ class UpgraderTempBackup
         }
 
         $stagingStats = $this->statsFromListing($stagingListing);
-        $manifest = wp_json_encode([
+        $manifestData = [
             'version' => $sourceVersion,
             'files' => $stagingStats['files'],
             'bytes' => $stagingStats['bytes'],
             'created_at' => time(),
-        ]);
+        ];
+        $hashes = $this->contentHashes($staging, $stagingListing);
+
+        if ($hashes !== null) {
+            $manifestData = ['manifest_version' => self::MANIFEST_VERSION] + $manifestData + ['sha256' => (object) $this->manifestHashes($hashes)];
+        }
+
+        $manifest = wp_json_encode($manifestData);
 
         if (!is_string($manifest) || $manifest === '' || !$wp_filesystem->put_contents($staging . '/' . self::MANIFEST_FILE, $manifest, FS_CHMOD_FILE)) {
             $wp_filesystem->delete($staging, true);
@@ -781,7 +790,96 @@ class UpgraderTempBackup
             return 'content_mismatch';
         }
 
+        if (!array_key_exists('sha256', $manifest)) {
+            return null;
+        }
+
+        return $this->hashesMismatchReason($dir, $manifest['sha256']);
+    }
+
+    /**
+     * @return string|null
+     */
+    protected function hashesMismatchReason($dir, $expected)
+    {
+        if (!is_array($expected)) {
+            return 'unreadable_manifest';
+        }
+
+        $listing = $this->contentListing($dir);
+
+        if ($listing === null) {
+            return 'content_mismatch';
+        }
+
+        $keys = $this->manifestHashes($listing);
+
+        if (array_diff_key($keys, $expected) !== [] || array_diff_key($expected, $keys) !== []) {
+            return 'content_mismatch';
+        }
+
+        $hashes = $this->contentHashes($dir, $listing);
+
+        if ($hashes === null) {
+            return 'content_mismatch';
+        }
+
+        foreach ($this->manifestHashes($hashes) as $key => $hash) {
+            if (!is_string($expected[$key]) || !hash_equals($expected[$key], $hash)) {
+                return 'hash_mismatch';
+            }
+        }
+
         return null;
+    }
+
+    /**
+     * Keys the map by the rawurlencode of each relative path, so a file name that is not UTF-8 survives the JSON
+     * manifest unchanged.
+     *
+     * @param array $byPath relative path => value
+     *
+     * @return array encoded relative path => value
+     */
+    protected function manifestHashes($byPath)
+    {
+        $encoded = [];
+
+        foreach ($byPath as $relativePath => $value) {
+            $encoded[rawurlencode((string) $relativePath)] = $value;
+        }
+
+        return $encoded;
+    }
+
+    /**
+     * @return array|null relative path => sha256, null when one file cannot be read
+     */
+    protected function contentHashes($dir, $listing)
+    {
+        global $wp_filesystem;
+
+        $direct = is_object($wp_filesystem) && isset($wp_filesystem->method) && $wp_filesystem->method === 'direct';
+        $hashes = [];
+
+        foreach (array_keys($listing) as $relativePath) {
+            $path = $dir . '/' . $relativePath;
+
+            if ($direct) {
+                $hash = @hash_file('sha256', $path);
+            } else {
+                $contents = $wp_filesystem->get_contents($path);
+                $hash = is_string($contents) ? hash('sha256', $contents) : false;
+            }
+
+            if (!is_string($hash)) {
+                return null;
+            }
+
+            $hashes[$relativePath] = $hash;
+        }
+
+        return $hashes;
     }
 
     protected function recordManifestUse($dir)

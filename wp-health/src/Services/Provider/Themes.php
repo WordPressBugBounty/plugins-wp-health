@@ -227,7 +227,26 @@ class Themes
         }
 
         // Enrich with premium theme updates (Divi, etc.)
-        return (new PremiumUpdateDetector())->enrich($current, 'themes');
+        $detector = new PremiumUpdateDetector();
+        $current = $detector->enrich($current, 'themes');
+
+        return $detector->addAdminThemeUpdates($current, $this->getInstalledVersions());
+    }
+
+    /**
+     * @return array stylesheet => installed version
+     */
+    protected function getInstalledVersions()
+    {
+        $versions = [];
+
+        foreach ((array) wp_get_themes() as $stylesheet => $theme) {
+            if ($theme instanceof \WP_Theme) {
+                $versions[$stylesheet] = $theme->get('Version');
+            }
+        }
+
+        return $versions;
     }
 
     public function getThemes()
@@ -275,7 +294,7 @@ class Themes
                 'version' => $theme->get('Version'),
                 'theme_uri' => $theme->get('ThemeURI'),
                 'require_wp' => $theme->get('RequiresWP'),
-                'package' => isset($siteTransient->response[$themeStylesheet]) && isset($siteTransient->response[$themeStylesheet]['package']) ? $siteTransient->response[$themeStylesheet]['package'] : null,
+                'package' => $this->findPackage($siteTransient, $themeStylesheet) ?? $this->findPackage($current, $themeStylesheet),
                 'requires_php' => $theme->get('RequiresPHP'),
             ];
 
@@ -357,6 +376,18 @@ class Themes
         }
 
         return is_array($entry) ? $entry : null;
+    }
+
+    /**
+     * @param mixed $transient
+     * @param string $stylesheet
+     * @return string|null
+     */
+    protected function findPackage($transient, $stylesheet)
+    {
+        $entry = $this->findUpdateEntry($transient, $stylesheet);
+
+        return $entry !== null && isset($entry['package']) && is_string($entry['package']) && $entry['package'] !== '' ? $entry['package'] : null;
     }
 
     /**

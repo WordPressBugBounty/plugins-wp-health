@@ -48,6 +48,10 @@ class Processes extends BaseClient
      */
     public function addProcessTask($data)
     {
+        if (wp_umbrella_outbound_blocked() !== null) {
+            return null;
+        }
+
         try {
             $response = wp_umbrella_handle_outbound_response(wp_remote_post(WP_UMBRELLA_NEW_API_URL . '/v1/external/processes', [
                 'method' => 'POST',

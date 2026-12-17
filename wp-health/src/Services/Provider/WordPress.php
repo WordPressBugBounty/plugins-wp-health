@@ -307,24 +307,48 @@ class WordPress
         ];
     }
 
+    /**
+     * Read as text rather than included: an include goes through OPcache,
+     * which can serve the previous version.php for a while after a core update.
+     */
     public function getWordPressVersion()
     {
-        $versionFile = ABSPATH . WPINC . '/version.php';
+        $contents = $this->readVersionFile();
 
-        if (!file_exists($versionFile)) {
-            global $wp_version;
-            // For whatever reason.
-            return $wp_version;
+        if ($contents !== null && preg_match('/\$wp_version\s*=\s*[\'"]([^\'"]+)[\'"]/', $contents, $match)) {
+            return $match[1];
         }
 
-        include $versionFile;
-
-        if (!isset($wp_version)) {
-            global $wp_version;
-            return $wp_version;
-        }
+        global $wp_version;
 
         return $wp_version;
+    }
+
+    /**
+     * The database version the files on disk expect, read the same way as
+     * getWordPressVersion(). Null when the file cannot be read.
+     *
+     * @return int|null
+     */
+    public function getDatabaseVersionOnDisk()
+    {
+        $contents = $this->readVersionFile();
+
+        if ($contents !== null && preg_match('/\$wp_db_version\s*=\s*(\d+)/', $contents, $match)) {
+            return (int) $match[1];
+        }
+
+        return null;
+    }
+
+    /**
+     * @return string|null
+     */
+    protected function readVersionFile()
+    {
+        $contents = @file_get_contents(ABSPATH . WPINC . '/version.php');
+
+        return is_string($contents) ? $contents : null;
     }
 
     public function get()
@@ -362,6 +386,7 @@ class WordPress
         $data['wordpress_version'] = $this->getWordPressVersion();
         $data['hardening'] = wp_umbrella_get_service('HardeningSettings')->getStates();
         $data['web_server'] = wp_umbrella_get_service('WebServer')->getType();
+        $data['php_issues_monitoring_enabled'] = (bool) get_option('wp_health_allow_tracking');
 
         // $data['disk_free_space'] = null;
         // try {
@@ -393,14 +418,43 @@ class WordPress
         $update->defined_data = $data['defined_data'];
         $update->hardening = $data['hardening'];
         $update->web_server = $data['web_server'];
+        $update->php_issues_monitoring_enabled = $data['php_issues_monitoring_enabled'];
         $update->base_directory = $data['base_directory'];
         $update->wp_content_directory = $data['wp_content_directory'];
         $update->wp_plugin_directory = $data['wp_plugin_directory'];
         $update->latest = $this->hydrateLatestCore($data['wordpress_up_to_date']['latest']);
         $update->available_versions = $this->getAvailableCoreVersions();
         $update->core_updates_managed_by = $this->getCoreUpdatesManagedBy();
+        $update->patchstack_connected = $this->isPatchstackConnected();
 
         return $update;
+    }
+
+    /**
+     * Whether the Patchstack plugin can still use its API key, with the same
+     * test as its own settings page. The key is lost when the Patchstack API
+     * refuses it (the options are wiped) and when the salts change (the
+     * encrypted secret no longer decrypts), while the plugin stays active, so
+     * the plugin list alone cannot tell a disconnected firewall.
+     *
+     * @return bool|null null when the Patchstack plugin is not loaded
+     */
+    protected function isPatchstackConnected()
+    {
+        if (!class_exists('Patchstack') || !method_exists('Patchstack', 'get_instance')) {
+            return null;
+        }
+
+        try {
+            $patchstack = \Patchstack::get_instance();
+            if (!isset($patchstack->api) || !method_exists($patchstack->api, 'get_secret_key')) {
+                return null;
+            }
+
+            return get_option('patchstack_clientid', '') != '' && !empty($patchstack->api->get_secret_key());
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     /**

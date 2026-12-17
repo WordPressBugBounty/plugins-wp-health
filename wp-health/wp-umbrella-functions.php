@@ -8,7 +8,7 @@ function wp_umbrella_init_defined_standalone()
     define('WP_UMBRELLA_NAME', 'WP Umbrella');
     define('WP_UMBRELLA_SLUG', 'wp-health');
     define('WP_UMBRELLA_OPTION_GROUP', 'group-wp-health');
-    define('WP_UMBRELLA_VERSION', '3.0.0');
+    define('WP_UMBRELLA_VERSION', '3.0.1');
     define('WP_UMBRELLA_GOD_HANDLER_VERSION', '1.0.1');
     define('WP_UMBRELLA_PHP_MIN', '7.4');
 
@@ -359,6 +359,27 @@ function wp_umbrella_signing_key_from_response($response)
     ];
 }
 
+/**
+ * Why the site must not call the API right now, or null when it can.
+ *
+ * @return \WP_Error|null
+ */
+function wp_umbrella_outbound_blocked()
+{
+    $connectionState = wp_umbrella_get_service('ConnectionState');
+
+    if (!wp_umbrella_get_outbound_bearer()) {
+        $connectionState->markNeedsReconnect();
+        return new \WP_Error('wp_umbrella_missing_credential', 'This site holds no credential for the API.');
+    }
+
+    if ($connectionState->isBackingOff()) {
+        return new \WP_Error('wp_umbrella_refused', 'The API refused this site, waiting before trying again.');
+    }
+
+    return null;
+}
+
 function wp_umbrella_handle_outbound_response($response)
 {
     if (is_wp_error($response)) {
@@ -366,6 +387,11 @@ function wp_umbrella_handle_outbound_response($response)
     }
 
     $code = (int) wp_remote_retrieve_response_code($response);
+    if ($code >= 200 && $code < 300) {
+        wp_umbrella_get_service('ConnectionState')->clearBackoff();
+        return $response;
+    }
+
     if ($code !== 401) {
         return $response;
     }
@@ -383,6 +409,7 @@ function wp_umbrella_handle_outbound_response($response)
     $connectionState = wp_umbrella_get_service('ConnectionState');
     if ($connectionState->isRefusal($code, $body)) {
         $connectionState->markNeedsReconnect();
+        $connectionState->armBackoff();
     }
 
     if ($body['code'] !== 'invalid_token') {
@@ -390,6 +417,12 @@ function wp_umbrella_handle_outbound_response($response)
     }
 
     if (!wp_umbrella_get_request_token()) {
+        return $response;
+    }
+
+    // Without an api_key the site cannot pair again: dropping the token would
+    // leave it with nothing. It is kept until someone reconnects the site.
+    if (!wp_umbrella_get_api_key()) {
         return $response;
     }
 

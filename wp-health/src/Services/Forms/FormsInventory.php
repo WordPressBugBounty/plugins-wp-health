@@ -102,6 +102,7 @@ class FormsInventory
 
         $embeds = array_merge(wp_umbrella_get_service('FormEmbeds')->find($listed, $aliases), $scanned);
         $stats = wp_umbrella_get_service('FormMailStats');
+        $rendered = wp_umbrella_get_service('FormRenderPage')->pages($aliases);
         $contactForm7 = wp_umbrella_get_service('ContactForm7');
         $fingerprints = null;
 
@@ -113,8 +114,10 @@ class FormsInventory
                 $form = array_merge($form, $adapter->describe($form));
             }
 
-            $form['pages'] = isset($embeds[$key]) ? $embeds[$key] : [];
-            $form['mail'] = $stats->get($form['integration'], $form['id']);
+            $mail = $stats->get($form['integration'], $form['id']);
+            $form['pages'] = isset($embeds[$key]) ? $embeds[$key] : wp_umbrella_get_service('FormSubmissionPage')->pages($mail);
+            $form['pages'] = $form['pages'] === [] && isset($rendered[$key]) ? $rendered[$key] : $form['pages'];
+            $form['mail'] = $mail === null ? null : array_diff_key($mail, ['submissionPage' => true]);
             $form['fingerprint'] = null;
             $form['hookedIntegrations'] = [];
 

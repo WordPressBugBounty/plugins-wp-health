@@ -142,6 +142,17 @@ class PairingSigningKey
         $options['key_id'] = '';
         $options['key_state'] = '';
 
+        if (is_multisite() && !is_main_site()) {
+            return $options;
+        }
+
+        try {
+            wp_umbrella_get_service('RunnerKeyFile')->remove();
+            wp_umbrella_get_service('RunnerKeyFile')->revokeRuntimeKeys();
+            wp_umbrella_get_service('RootRouter')->remove();
+        } catch (\Throwable $e) {
+        }
+
         return $options;
     }
 }

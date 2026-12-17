@@ -121,6 +121,7 @@ class PrepareUpdate extends AbstractController
         }
 
         $response['filesystem'] = $this->filesystemDiagnostic();
+        $response['restore_router'] = $this->restoreRouter();
 
         if ($hasToken && $response['status'] !== 'ready') {
             $lock->release($lockSlug, $lockToken);
@@ -128,6 +129,23 @@ class PrepareUpdate extends AbstractController
         }
 
         return $this->returnResponse($response);
+    }
+
+    /**
+     * The root router put back in place before the update, so the worker knows its name if WordPress stops
+     * answering. Writes only when key.json or the router is missing or differs from the package.
+     *
+     * @return string|null
+     */
+    protected function restoreRouter()
+    {
+        try {
+            $keyed = wp_umbrella_get_service('RunnerKeyFile')->syncFromOptions();
+
+            return wp_umbrella_get_service('RootRouter')->sync($keyed);
+        } catch (\Throwable $e) {
+            return null;
+        }
     }
 
     protected function filesystemDiagnostic()

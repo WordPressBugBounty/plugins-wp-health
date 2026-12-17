@@ -228,6 +228,11 @@ function wp_umbrella_activity_log_sync_one_batch(EventBuffer $buffer)
  */
 function wp_umbrella_activity_log_post_batch(array $events)
 {
+    $blocked = wp_umbrella_outbound_blocked();
+    if ($blocked !== null) {
+        return $blocked;
+    }
+
     return wp_umbrella_handle_outbound_response(wp_remote_post(WP_UMBRELLA_NEW_API_URL . '/v1/activity-log', [
         'headers' => [
             'Content-Type' => 'application/json',

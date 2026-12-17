@@ -27,7 +27,9 @@ class PatchstackLicenseActivation extends AbstractController
         $patchstack = \Patchstack::get_instance();
         $results = $patchstack->activation->alter_license($clientId, $licenseKey, 'activate');
 
-        if ($results) {
+        // alter_license() returns an array either way: only its result says
+        // whether Patchstack accepted the key.
+        if (is_array($results) && isset($results['result']) && $results['result'] === 'success') {
             $response = $patchstack->api->update_license_status();
 
             return $this->returnResponse([
@@ -38,7 +40,7 @@ class PatchstackLicenseActivation extends AbstractController
 
         return $this->returnResponse([
             'code' => 'error',
-            'data' => $response
+            'message' => is_array($results) && isset($results['message']) ? $results['message'] : 'Cannot activate license'
         ]);
     }
 

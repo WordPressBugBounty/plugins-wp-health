@@ -2189,3 +2189,27 @@ msgstr "La connexion sécurisée n’a pas pu être vérifiée"
 #: templates/admin/components/settings-config.php
 msgid "Your server could not verify the security certificate of WP Umbrella, so the connection was stopped to keep your site safe. This usually means the list of trusted certificates or the OpenSSL version on your server is out of date. Ask your host to update them, then try again. If it keeps happening, contact our support."
 msgstr "Votre serveur n’a pas pu vérifier le certificat de sécurité de WP Umbrella : la connexion a donc été interrompue pour protéger votre site. Cela signifie généralement que la liste des certificats de confiance ou la version d’OpenSSL de votre serveur n’est pas à jour. Demandez à votre hébergeur de les mettre à jour, puis réessayez. Si le problème persiste, contactez notre support."
+
+#: templates/admin/pages/_support.php
+msgid "Approve new administrators"
+msgstr "Approuver les nouveaux administrateurs"
+
+#: templates/admin/pages/_support.php
+msgid "A new administrator account has no administrator rights until it is approved from WP Umbrella. The administrators already on the site when this is turned on are approved."
+msgstr "Un nouveau compte administrateur n’a aucun droit d’administrateur tant qu’il n’a pas été approuvé depuis WP Umbrella. Les administrateurs déjà présents sur le site au moment de l’activation sont approuvés."
+
+#: templates/admin/pages/_support.php
+msgid "Block commonly targeted usernames"
+msgstr "Bloquer les identifiants les plus ciblés"
+
+#: templates/admin/pages/_support.php
+msgid "Refuses usernames attackers try first, such as admin or administrator, when an account is created."
+msgstr "Refuse les identifiants que les attaquants essaient en premier, comme admin ou administrator, à la création d’un compte."
+
+#: templates/admin/pages/_support.php
+msgid "Disable random post redirects (WordPress 7.2+)"
+msgstr "Désactiver les redirections vers un article aléatoire (WordPress 7.2+)"
+
+#: templates/admin/pages/_support.php
+msgid "Turns off the /random/ addresses and the ?random parameter that send visitors to a random post."
+msgstr "Désactive les adresses /random/ et le paramètre ?random qui envoient les visiteurs vers un article aléatoire."

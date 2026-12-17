@@ -21,11 +21,17 @@ class HardeningSettings
 
     const HTACCESS_BLOCK_KEY = 'htaccess_umbrella_block';
 
+    const ADMIN_VALIDATION_KEY = 'require_admin_validation';
+
+    const RANDOM_REDIRECT_KEY = 'disable_random_redirect';
+
     const NETWORK_WIDE_KEYS = [
         self::TWO_FACTOR_KEY,
         'login_rate_limit',
         'login_ip_blocklist',
         'mask_login_errors',
+        'require_admin_validation',
+        'forbid_reserved_usernames',
     ];
 
     protected $lastHtaccessResult = null;
@@ -54,6 +60,9 @@ class HardeningSettings
             'disable_xmlrpc' => false,
             'htaccess_umbrella_block' => false,
             'require_2fa_admin' => false,
+            'require_admin_validation' => false,
+            'forbid_reserved_usernames' => false,
+            'disable_random_redirect' => false,
         ];
     }
 
@@ -181,8 +190,34 @@ class HardeningSettings
         }
 
         $this->announceTwoFactorPolicyChange($previous, $settings);
+        $this->syncAdminValidation($previous, $settings);
+        $this->syncRandomRedirect($previous, $settings);
 
         return $settings;
+    }
+
+    protected function syncAdminValidation($previous, $settings)
+    {
+        $before = !empty($previous[self::ADMIN_VALIDATION_KEY]);
+        $after = !empty($settings[self::ADMIN_VALIDATION_KEY]);
+
+        if ($before === $after) {
+            return;
+        }
+
+        wp_umbrella_get_service('AdminValidation')->onSettingChanged($after);
+    }
+
+    protected function syncRandomRedirect($previous, $settings)
+    {
+        $before = !empty($previous[self::RANDOM_REDIRECT_KEY]);
+        $after = !empty($settings[self::RANDOM_REDIRECT_KEY]);
+
+        if ($before === $after || !function_exists('wp_is_random_content_redirect_enabled')) {
+            return;
+        }
+
+        flush_rewrite_rules(false);
     }
 
     protected function announceTwoFactorPolicyChange($previous, $settings)

@@ -30,6 +30,17 @@ class SecurityHeaders implements ExecuteHooks
         }
 
         add_filter('wp_headers', [$this, 'addSecurityHeaders']);
+        // PHP adds X-Powered-By at request startup, so one call covers front, admin, AJAX and REST.
+        add_action('init', [$this, 'removePoweredByHeader'], 0);
+    }
+
+    public function removePoweredByHeader()
+    {
+        if (!function_exists('header_remove') || headers_sent()) {
+            return;
+        }
+
+        header_remove('X-Powered-By');
     }
 
     public function addSecurityHeaders($headers)

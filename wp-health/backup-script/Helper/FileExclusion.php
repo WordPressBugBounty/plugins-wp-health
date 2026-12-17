@@ -3,6 +3,10 @@
 if (!class_exists('UmbrellaFileExclusion', false)):
 	class UmbrellaFileExclusion
 	{
+		const RESTORE_RUNNER_PATTERN = '/^wp-umbrella-restore-[0-9a-f]{32}\.php$/D';
+
+		const ROOT_ROUTER_PATTERN = '/^wp-umbrella-router-[0-9a-f]{32}\.php$/D';
+
 		/**
 		 * Check if a file should be excluded from the scan.
 		 *
@@ -12,6 +16,10 @@ if (!class_exists('UmbrellaFileExclusion', false)):
 		 * use: a name we drop at the root must not take a customer's own file of
 		 * the same name out of their backup.
 		 *
+		 * The restoration runner deposited under a random name, and the root
+		 * router the plugin keeps under one, are excluded wherever they live,
+		 * whatever the list.
+		 *
 		 * @param string $filePath Absolute path of the file
 		 * @param string $baseDirectory Absolute path of the scan root
 		 * @param array $excludedFiles List of patterns
@@ -20,6 +28,13 @@ if (!class_exists('UmbrellaFileExclusion', false)):
 		public static function isExcluded($filePath, $baseDirectory, array $excludedFiles)
 		{
 			$basename = basename($filePath);
+
+			if (preg_match(self::RESTORE_RUNNER_PATTERN, $basename) === 1
+				|| preg_match(self::ROOT_ROUTER_PATTERN, $basename) === 1
+			) {
+				return true;
+			}
+
 			$root = rtrim((string) $baseDirectory, DIRECTORY_SEPARATOR);
 
 			foreach ($excludedFiles as $excluded) {

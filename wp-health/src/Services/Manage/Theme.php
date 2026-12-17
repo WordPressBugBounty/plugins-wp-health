@@ -7,6 +7,7 @@ use Theme_Upgrader;
 use WP_Error;
 use WP_Ajax_Upgrader_Skin;
 use WPUmbrella\Services\Plugin\UpdateLock;
+use WPUmbrella\Services\Provider\Compatibility\PremiumUpdateDetector;
 
 class Theme
 {
@@ -180,6 +181,16 @@ class Theme
                 $trace->addTrace('update_themes_refreshed');
                 $updateInfo = $this->getThemeUpdateInfo($theme);
                 $trace->addTrace('update_available_recheck', $updateInfo);
+            }
+
+            // Updaters that only hook admin_init (Enfold) are invisible here:
+            // fall back to what the signed admin loopback saw.
+            if (!$updateInfo['available']) {
+                $seeded = (new PremiumUpdateDetector())->seedAdminThemeUpdate($theme, $oldVersion);
+                if ($seeded !== null) {
+                    $trace->addTrace('admin_update_seeded', ['new_version' => $seeded['new_version']]);
+                    $updateInfo = $this->getThemeUpdateInfo($theme);
+                }
             }
 
             if (!$updateInfo['available']) {

@@ -1,6 +1,8 @@
 <?php
 namespace WPUmbrella\Services\Forms;
 
+use WPUmbrella\Actions\FormEmbedsVersion;
+
 if (!defined('ABSPATH')) {
     exit;
 }
@@ -64,6 +66,8 @@ class ElementorForms
     /** What Elementor shows, and does not save, for a form without a name. */
     const DEFAULT_TITLE = 'New Form';
 
+    const CACHE_PREFIX = 'wp_umbrella_elementor_forms_';
+
     protected $bytes = 0;
 
     protected $complete = true;
@@ -82,14 +86,43 @@ class ElementorForms
      */
     public function scan(array $inventory)
     {
-        global $wpdb;
-
         $this->complete = true;
         $this->formTemplates = null;
 
         if (!$this->isWidgetType($inventory)) {
             return null;
         }
+
+        $cacheKey = self::CACHE_PREFIX . md5(wp_json_encode([WP_UMBRELLA_VERSION, (int) get_option(FormEmbedsVersion::OPTION, 0), home_url(), $inventory]));
+        $cached = get_transient($cacheKey);
+
+        if (is_array($cached) && isset($cached['rows'], $cached['complete'], $cached['bytes']) && is_array($cached['rows'])) {
+            $this->complete = (bool) $cached['complete'];
+            $this->bytes += (int) $cached['bytes'];
+
+            return $cached['rows'];
+        }
+
+        $bytes = $this->bytes;
+        $rows = $this->scanPosts($inventory);
+
+        if ($rows !== null) {
+            set_transient($cacheKey, ['rows' => $rows, 'complete' => $this->complete, 'bytes' => $this->bytes - $bytes], FormEmbeds::CACHE_TTL);
+        }
+
+        return $rows;
+    }
+
+    /**
+     * The scan itself, behind the cache of scan(): its result, whether it is complete
+     * and the bytes it read are kept under the content version of FormEmbedsVersion,
+     * which moves when `_elementor_data` is written or a post it may read changes status.
+     *
+     * @return array|null
+     */
+    protected function scanPosts(array $inventory)
+    {
+        global $wpdb;
 
         $templateIds = $this->listFormTemplates();
 

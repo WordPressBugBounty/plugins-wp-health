@@ -35,6 +35,7 @@ abstract class BaseClient
         }
 
         $homeUrl = home_url();
+        $projectId = (string) wp_umbrella_get_project_id();
 
         $headers = [
             'Content-Type' => $type,
@@ -44,6 +45,10 @@ abstract class BaseClient
             'X-Version' => WP_UMBRELLA_VERSION
         ];
 
+        if ($projectId !== '') {
+            $headers['X-Project-Id'] = $projectId;
+        }
+
         if ($curlVersion) {
             $headers = [
                 'Content-Type: ' . $type,
@@ -52,6 +57,10 @@ abstract class BaseClient
                 'X-Multisite: ' . is_multisite(),
                 'X-Version: ' . WP_UMBRELLA_VERSION,
             ];
+
+            if ($projectId !== '') {
+                $headers[] = 'X-Project-Id: ' . $projectId;
+            }
         }
 
         if (!$apiKey) {

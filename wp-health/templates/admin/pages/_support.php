@@ -75,6 +75,18 @@ $hardeningOptions = [
         __('Disable XML-RPC', 'wp-health'),
         __('Turns off XML-RPC and pingbacks. Leave disabled unless this site uses the WordPress mobile app or Jetpack.', 'wp-health'),
     ],
+    'require_admin_validation' => [
+        __('Approve new administrators', 'wp-health'),
+        $whiteLabelService->brand(__('A new administrator account has no administrator rights until it is approved from WP Umbrella. The administrators already on the site when this is turned on are approved.', 'wp-health')),
+    ],
+    'forbid_reserved_usernames' => [
+        __('Block commonly targeted usernames', 'wp-health'),
+        __('Refuses usernames attackers try first, such as admin or administrator, when an account is created.', 'wp-health'),
+    ],
+    'disable_random_redirect' => [
+        __('Disable random post redirects (WordPress 7.2+)', 'wp-health'),
+        __('Turns off the /random/ addresses and the ?random parameter that send visitors to a random post.', 'wp-health'),
+    ],
     'require_2fa_admin' => [
         __('Require two-factor authentication for administrators', 'wp-health'),
         __('Every administrator must set up an authenticator app before reaching wp-admin, then enter a code at each login. While this is on, administrators cannot log in through XML-RPC or with an application password, since neither can ask for a code. Unchecking this box and saving turns the requirement off for every administrator on this site.', 'wp-health'),
